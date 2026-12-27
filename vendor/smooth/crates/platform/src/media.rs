@@ -299,6 +299,10 @@ pub fn start(post: Post<Option<Track>>, post_players: Post<Vec<Player>>, ignore_
                     }
                 }
             }
+            if cmd == Cmd::Changed && videos.is_some() && transports.iter().any(|p| p.kind.pending_duration) {
+                for t in &mut transports { t.kind.check_duration(&t.session); }
+                cmd = Cmd::Players;
+            }
             if matches!(cmd, Cmd::Sessions | Cmd::Players) {
                 if refresh && videos.is_some() {
                     for t in &mut transports { t.kind.refresh(&t.session, &t.app); }

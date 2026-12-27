@@ -27,14 +27,30 @@ fn matches_window(title: &str, windows: &[String]) -> bool {
 }
 
 // Браузеры могут пометить даже серию фильма как Music. Одной длительности для фильтра недостаточно.
-fn browser_video(app: &str, title: &str, music_tags: bool) -> bool {
-    if music_tags { return false; }
+fn browser(app: &str) -> bool {
     let app = app.to_ascii_lowercase();
-    let browser = ["chrome", "msedge", "firefox", "folio", "brave", "vivaldi", "opera", "yandexbrowser"]
-        .iter().any(|name| app.contains(name));
-    if !browser { return false; }
+    ["chrome", "msedge", "firefox", "folio", "brave", "vivaldi", "opera", "yandexbrowser"]
+        .iter().any(|name| app.contains(name))
+}
+
+fn audio(title: &str) -> bool {
+    ["подкаст", "podcast", "аудиокниг", "audiobook", "youtube music", "lo-fi", "lofi", "саундтрек", "soundtrack", "dj mix"]
+        .iter().any(|s| title.contains(s))
+}
+
+const MOVIE_SECONDS: i64 = 20 * 60;
+
+fn movie_candidate(app: &str, title: &str, music_tags: bool) -> bool {
+    if music_tags || !browser(app) { return false; }
+    let Some((name, year)) = title.trim().strip_suffix(')').and_then(|s| s.rsplit_once(" (")) else { return false };
+    !name.is_empty() && year.len() == 4 && year.parse::<u16>().is_ok_and(|y| (1888..=2100).contains(&y))
+        && !audio(&name.to_lowercase())
+}
+
+fn browser_video(app: &str, title: &str, music_tags: bool) -> bool {
+    if music_tags || !browser(app) { return false; }
     let title = title.to_lowercase();
-    if ["подкаст", "podcast", "аудиокниг", "audiobook", "youtube music"].iter().any(|s| title.contains(s)) {
+    if audio(&title) {
         return false;
     }
     if title.contains("смотреть онлайн") || title.contains("watch online") { return true; }
@@ -53,6 +69,7 @@ pub(super) struct Classification {
     title: String,
     video: bool,
     web_video: bool,
+    pub(super) pending_duration: bool,
 }
 
 impl Classification {
@@ -61,11 +78,24 @@ impl Classification {
         let title = props.Title().map(|s| s.to_string()).unwrap_or_default();
         let tagged = props.Artist().is_ok_and(|s| !s.is_empty()) || props.AlbumTitle().is_ok_and(|s| !s.is_empty());
         self.web_video = browser_video(app, &title, tagged);
+        self.pending_duration = !self.web_video && movie_candidate(app, &title, tagged);
         if self.title != title {
             self.title = title;
             self.video = false;
         }
         self.video |= props.PlaybackType().and_then(|t| t.Value()).ok() == Some(MediaPlaybackType::Video);
+        self.check_duration(session);
+    }
+
+    pub(super) fn check_duration(&mut self, session: &Session) {
+        if !self.pending_duration { return; }
+        let Ok(t) = session.GetTimelineProperties() else { return };
+        let (Ok(start), Ok(end)) = (t.StartTime(), t.EndTime()) else { return };
+        let seconds = end.Duration.saturating_sub(start.Duration) / 10_000_000;
+        if seconds > 0 {
+            self.pending_duration = false;
+            self.web_video = seconds >= MOVIE_SECONDS;
+        }
     }
 
     pub fn hidden(&mut self, kind: Option<MediaPlaybackType>, windows: &[String]) -> bool {
@@ -73,6 +103,36 @@ impl Classification {
         self.video |= kind == Some(MediaPlaybackType::Video) || matches_window(&self.title, windows);
         self.video || self.web_video
     }
+}
+
+#[test]
+#[ignore = "Check a live browser video without recording its metadata"]
+fn local_browser_video() {
+    use windows::Win32::System::WinRT::*;
+    unsafe { RoInitialize(RO_INIT_MULTITHREADED).unwrap(); }
+    let manager = super::Manager::RequestAsync().and_then(|a| a.join()).unwrap();
+    let mut matched = false;
+    for session in manager.GetSessions().unwrap() {
+        let app = session.SourceAppUserModelId().unwrap().to_string();
+        if !browser(&app) { continue; }
+        let mut item = Classification::default();
+        item.refresh(&session, &app);
+        if item.hidden(Some(MediaPlaybackType::Music), &[]) { matched = true; }
+    }
+    assert!(matched, "No browser video identified");
+}
+
+#[test]
+fn year_suffix_needs_a_long_browser_track_without_music_tags() {
+    let movie = |app, title, tagged, seconds| movie_candidate(app, title, tagged) && seconds >= MOVIE_SECONDS;
+    let title = "Детектив (2011)";
+    assert!(movie("Chrome", title, false, 5310));
+    assert!(!movie("Chrome", title, false, 240));
+    assert!(!movie("Chrome", title, true, 5310));
+    assert!(!movie("Spotify", title, false, 5310));
+    assert!(!movie("Chrome", "Подкаст (2011)", false, 5310));
+    assert!(!movie("Chrome", "Lo-fi mix (2011)", false, 5310));
+    assert!(!movie("Chrome", "Прямой эфир", false, 5310));
 }
 
 #[test]
