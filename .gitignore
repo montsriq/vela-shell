@@ -1,0 +1,9 @@
+target/
+*.log
+*.key
+*.pfx
+*.pem
+*.isprivatekey
+hooks.before-winrust.json
+
+AGENTS.md
