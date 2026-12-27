@@ -305,7 +305,7 @@ mod tests {
     fn preview_actions_cannot_reach_the_system() {
         let mut st = preview_state(false);
         let mut shown = Shown::default();
-        for a in [Act::Quit, Act::Tool(crate::tools::TASKS), Act::Window(1), Act::Launch(String::new()), Act::Admin(String::new())] {
+        for a in [Act::Quit, Act::Transfer(crate::transfer::Action::Import), Act::Tool(crate::tools::TASKS), Act::Window(1), Act::Launch(String::new()), Act::Admin(String::new())] {
             assert_eq!(action(&mut st, &mut shown, a), 0);
         }
         for k in 49..=53 {

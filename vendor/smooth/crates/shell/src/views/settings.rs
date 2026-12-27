@@ -28,6 +28,7 @@ fn page(p: Page) -> (char, &'static str) {
         Page::Ai => (g::INFO, tr("About")),
         Page::Feeds => (g::GLOBE, tr("Weather and accounts")),
         Page::Privacy => (g::SHIELD, tr("Privacy")),
+        Page::Transfer => (g::DOWNLOAD, tr("Transfer settings")),
         Page::About => (g::INFO, tr("About")),
     }
 }
@@ -451,6 +452,21 @@ fn rows(l: &mut List, p: Page) {
             l.field(tr("Add a calendar"), tr("Private .ics address from Google, Outlook or Apple"), Field::Calendar, "https://…");
             l.section(tr("Accounts"));
             l.field("GitHub", tr("Shows public contributions of this user"), Field::Github, tr("User name"));
+        }
+        Page::Transfer => {
+            use crate::transfer::Action;
+            l.section(tr("Settings file"));
+            l.button(tr("Save a copy"), tr("Create a .vela file for another PC"), tr("Export"), Act::Transfer(Action::Export));
+            l.button(tr("Load from a file"), tr("Review and confirm before replacing settings"), tr("Import"), Act::Transfer(Action::Import));
+            l.section(tr("On this PC"));
+            if st.has_backup {
+                l.button(tr("Previous settings"), tr("Go back to the last saved configuration"), tr("Restore"), Act::Transfer(Action::Restore));
+            } else {
+                l.note(tr("Before importing, Vela saves your current settings. You can restore them here."));
+            }
+            l.section(tr("What is included"));
+            l.note(tr("Appearance, panels, island, pins, notifications, weather and shortcuts. Apps and custom icon files must be installed separately."));
+            l.note(tr("Clipboard, history, calendar links and AI accounts stay on this PC. The file may contain names, paths and your city. Keep it private."));
         }
         Page::Privacy => {
             l.section(tr("What stays here"));

@@ -89,10 +89,11 @@ pub enum Page {
     Ai,
     Feeds,
     Privacy,
+    Transfer,
     About,
 }
 impl Page {
-    pub const ALL: [Page; 11] = [Page::General, Page::Look, Page::Bar, Page::Home, Page::Search, Page::Tools, Page::Alerts, Page::Keys, Page::Feeds, Page::Privacy, Page::About];
+    pub const ALL: [Page; 12] = [Page::General, Page::Look, Page::Bar, Page::Home, Page::Search, Page::Tools, Page::Alerts, Page::Keys, Page::Feeds, Page::Privacy, Page::Transfer, Page::About];
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -229,6 +230,7 @@ pub enum Act {
     Set(Change),
     Update,
     ColorPicker,
+    Transfer(crate::transfer::Action),
     Quit,
 }
 
@@ -337,6 +339,7 @@ pub enum Pill {
 }
 
 pub struct State {
+    pub has_backup: bool,
     pub cfg: Config,
     pub look: os::util::SystemLook,
     pub pal: Palette,
@@ -443,6 +446,7 @@ impl State {
         State {
             pal: Palette::new(true, accent, cfg.look.tint),
             cfg,
+            has_backup: false,
             look,
             accent,
             now,

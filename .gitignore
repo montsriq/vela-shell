@@ -1,5 +1,6 @@
 target/
 *.log
+*.vela
 *.key
 *.pfx
 *.pem

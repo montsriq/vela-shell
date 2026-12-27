@@ -235,6 +235,7 @@ impl App {
         let gfx = Gfx::new()?;
         gfx.shared.set_family(&cfg.look.font);
         let mut st = State::new(cfg, look);
+        st.has_backup = crate::transfer::backup_exists();
         st.notes_denied = true;
         st.user = util::user_name();
         st.todos = store::load(&file("todos.json"));
@@ -868,6 +869,7 @@ impl App {
     pub fn message(&mut self, m: Msg) {
         let st = &mut self.st;
         match m {
+            Msg::Transfer(result) => self.finish_transfer(result),
             Msg::Key(k) => self.key(k),
             Msg::Players(players) => {
                 st.players = players;

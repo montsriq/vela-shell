@@ -20,6 +20,7 @@ mod state;
 mod surface;
 mod take;
 mod tools;
+mod transfer;
 mod updates;
 mod ui;
 mod uia;
@@ -31,7 +32,7 @@ use std::time::{Duration, Instant};
 use windows::Win32::System::Console::{AttachConsole, ATTACH_PARENT_PROCESS};
 use windows::Win32::UI::HiDpi::*;
 
-const HELP: &str = "Vela Shell [--preview [live] [light] | --shell | --quit | --restore | --check-update | --version]";
+const HELP: &str = "Vela Shell [--preview [live] [light] | --shell | --quit | --restore | --check-update | --export-settings FILE.vela | --version]";
 
 /// How long to wait for Explorer where there is nothing else to do.
 const PATIENCE: Duration = Duration::from_secs(2);
@@ -40,7 +41,7 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let arg = |i: usize| args.get(i).map_or("", |s| s.as_str());
     let first = arg(0);
-    if matches!(first, "--render" | "--help" | "-h" | "/?" | "--version" | "--check-update") {
+    if matches!(first, "--render" | "--help" | "-h" | "/?" | "--version" | "--check-update" | "--export-settings") {
         // A program without a console can still write to the one it was started from.
         let _ = unsafe { AttachConsole(ATTACH_PARENT_PROCESS) };
     }
@@ -59,6 +60,12 @@ fn main() {
             run();
         }
         "--check-shell" => guard::require_free_shell(),
+        "--export-settings" => {
+            if let Err(e) = transfer::export_saved(std::path::Path::new(arg(1))) {
+                eprintln!("{e}");
+                std::process::exit(8);
+            }
+        }
         "--check-update" => match updates::check(true) {
             Ok(()) => println!("Release verified"),
             Err(e) => { eprintln!("{e}"); std::process::exit(7); }

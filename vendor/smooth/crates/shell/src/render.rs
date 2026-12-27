@@ -201,6 +201,7 @@ pub(crate) fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 _ => What::Clips,
             }
         }
+        "transfer" => { st.has_backup = true; What::Settings(Page::Transfer) }
         "about" => {
             st.update = new_version(true);
             What::Settings(Page::About)

@@ -416,6 +416,7 @@ impl App {
                 self.close(false);
                 crate::pick::colour(&self.link);
             }
+            Act::Transfer(action) => self.transfer(action),
             Act::Quit => self.quit(),
         }
     }
