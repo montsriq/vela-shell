@@ -9,6 +9,7 @@ use windows::Devices::Radios::*;
 use windows::Networking::Connectivity::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::NetworkManagement::WiFi::*;
+pub mod indicators;
 
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Wifi {
@@ -29,6 +30,8 @@ pub struct Bluetooth {
 }
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Net {
+    pub vpn: indicators::Status,
+    pub proxy: indicators::Status,
     pub online: bool,
     /// Name of the connection; the network's name on Wi-Fi.
     pub name: String,
@@ -47,6 +50,7 @@ pub struct Net {
 }
 #[derive(Clone, Debug)]
 pub enum Cmd {
+    Indicators(bool, bool),
     Refresh,
     /// Look around for networks and devices.
     Scan,
@@ -262,9 +266,12 @@ pub fn start(post: Post<Net>) -> Sender<Cmd> {
         let mut net = Net::default();
         let mut last = None;
         let mut cmd = Cmd::Refresh;
+        let mut indicators = (false, false);
+        let mut traffic = indicators::Traffic::default();
         loop {
             let scan = matches!(cmd, Cmd::Scan);
             match cmd {
+                Cmd::Indicators(vpn, proxy) => indicators = (vpn, proxy),
                 Cmd::WifiPower(on) => power(RadioKind::WiFi, on),
                 Cmd::BluetoothPower(on) => power(RadioKind::Bluetooth, on),
                 Cmd::Connect(ssid, pw) => {
@@ -309,13 +316,21 @@ pub fn start(post: Post<Net>) -> Sender<Cmd> {
                 }
                 net.devices = if net.bluetooth == Some(true) { paired() } else { vec![] };
             }
-            if last.as_ref() != Some(&net) {
-                last = Some(net.clone());
-                post(net.clone());
-            }
-            cmd = match rx.recv() {
-                Ok(c) => c,
-                Err(_) => break,
+            cmd = loop {
+                net.vpn = if indicators.0 { traffic.vpn() } else { indicators::Status::Unknown };
+                net.proxy = if indicators.1 { indicators::proxy() } else { indicators::Status::Unknown };
+                if last.as_ref() != Some(&net) {
+                    last = Some(net.clone());
+                    post(net.clone());
+                }
+                if !indicators.0 && !indicators.1 {
+                    break match rx.recv() { Ok(c) => c, Err(_) => return };
+                }
+                match rx.recv_timeout(Duration::from_secs(5)) {
+                    Ok(c) => break c,
+                    Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return,
+                    Err(_) => {}
+                }
             };
         }
     });

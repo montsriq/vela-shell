@@ -1,4 +1,4 @@
-# Vela Shell 1.0.2
+# Vela Shell 1.0.3
 
 Живые обои «Wavy Grass · Туман» включены с разрешения владельца. В составе проекта используются Google Sans и Google Sans Flex по SIL Open Font License 1.1. Уведомления и лицензии шрифтов находятся рядом с ними в assets/wavy_grass_clock_v2.
 
@@ -10,4 +10,4 @@ Vela Shell © 2026 montsriq. Независимая модификация от 
 * Установщик собран с [Inno Setup](https://jrsoftware.org/isinfo.php), © Jordan Russell и Martijn Laan. Перечень библиотек и тексты уведомлений входят в licenses/ThirdParty.txt. Для native-windows-gui и winapi-build тексты взяты из [native-windows-gui](https://github.com/gabdube/native-windows-gui/blob/master/LICENSE) и [winapi-rs](https://github.com/retep998/winapi-rs/blob/0.3/LICENSE-MIT).
 * Погода предоставлена [Open-Meteo](https://open-meteo.com/) по [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Прогноз отображается в сокращённом виде.
 * [Arke](https://github.com/Koimsurai/Arke), [Frame Rust](https://github.com/aliumutidiz/frame-rust) и [Filee](https://github.com/KnifeLemon/Filee) распространяются авторами отдельно на собственных условиях. По выбору пользователя мастер загружает оригинальные установщики с GitHub.
-* [Соответствующие исходники и сценарий сборки](https://github.com/montsriq/vela-shell/tree/v1.0.2) доступны бесплатно. В каждом выпуске есть архив исходного кода для его тега.
+* [Соответствующие исходники и сценарий сборки](https://github.com/montsriq/vela-shell/tree/v1.0.3) доступны бесплатно. В каждом выпуске есть архив исходного кода для его тега.

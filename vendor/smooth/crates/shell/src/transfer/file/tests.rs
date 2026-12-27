@@ -2,6 +2,63 @@ use super::*;
 use smooth_core::config::{Card, Hide};
 
 #[test]
+fn selected_export_omits_personal_fields_and_merges_only_checked_groups() {
+    let mut pc = Config::default();
+    pc.general.name = "PRIVATE-NAME".into();
+    pc.general.top_pin = Some(Card::Codex);
+    pc.bar.hide = Hide::Maximized;
+    pc.bar.pins = Some(vec!["PRIVATE-APP".into()]);
+    pc.bar.show_vpn = true;
+    let mut laptop = Config::default();
+    laptop.general.name = "Local".into();
+    laptop.bar.pins = Some(vec!["Local app".into()]);
+    let parts = Parts(Parts::ISLAND | Parts::BAR);
+    let data = encode_parts(&pc, "", parts).unwrap();
+    let text = std::str::from_utf8(&data).unwrap();
+    assert!(!text.contains("PRIVATE") && !text.contains("weather") && !text.contains("pins"));
+    let (all, actual) = decode_parts(&data, &laptop, "", Parts::default()).unwrap();
+    assert_eq!(actual, parts);
+    assert_eq!(all.general.top_pin, Some(Card::Codex));
+    assert!(all.bar.show_vpn);
+    assert_eq!(all.bar.pins, laptop.bar.pins);
+    let (bar, _) = decode_parts(&data, &laptop, "", Parts(Parts::BAR)).unwrap();
+    assert_eq!(bar.general, laptop.general);
+    assert_eq!(bar.bar.hide, Hide::Maximized);
+    assert!(decode_parts(&data, &laptop, "", Parts(Parts::PINS)).is_err());
+    assert!(encode_parts(&pc, "", Parts(0)).is_err());
+    let (pins, _) = decode_parts(&encode(&pc, "").unwrap(), &laptop, "", Parts(Parts::PINS)).unwrap();
+    assert_eq!(pins.bar.pins, pc.bar.pins);
+    assert_eq!(pins.general, laptop.general);
+    assert_eq!(pins.bar.hide, laptop.bar.hide);
+}
+
+#[test]
+fn each_group_survives_a_file_round_trip_without_changing_other_groups() {
+    let mut pc = Config::default();
+    pc.bar.show_proxy = true;
+    pc.general.top_auto_width = false;
+    pc.look.tint = 0.81;
+    pc.alerts.max_popup = true;
+    pc.bar.pins = Some(vec!["App".into()]);
+    pc.general.name = "PC".into();
+    let mut local = Config::default();
+    local.bar.show_vpn = true;
+    local.general.name = "Notebook".into();
+    local.feeds.calendars = vec!["local".into()];
+    let mut result = local;
+    for i in 0..Parts::LABELS.len() {
+        let selection = Parts(1 << i);
+        let data = encode_parts(&pc, "", selection).unwrap();
+        let (next, included) = decode_parts(&data, &result, "", Parts::default()).unwrap();
+        assert_eq!(included, selection);
+        assert_eq!(next.feeds.calendars, ["local"]);
+        result = next;
+    }
+    pc.feeds.calendars = vec!["local".into()];
+    assert_eq!(result, pc);
+}
+
+#[test]
 fn desktop_to_laptop_keeps_preferences_and_local_private_data() {
     let mut pc = Config::default();
     pc.general.top_pin = Some(Card::Codex);

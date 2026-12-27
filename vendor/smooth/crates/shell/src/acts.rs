@@ -417,6 +417,11 @@ impl App {
                 crate::pick::colour(&self.link);
             }
             Act::Transfer(action) => self.transfer(action),
+            Act::Parts(parts) => {
+                self.st.parts = parts;
+                self.dirty |= topic::VIEW;
+            }
+            Act::Background(action) => self.background(action),
             Act::Quit => self.quit(),
         }
     }

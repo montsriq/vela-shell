@@ -1,6 +1,7 @@
 //! Файл переноса не содержит историю, локальные источники данных и ссылки календарей.
 use sha2::{Digest, Sha256};
 use smooth_core::config::Config;
+use super::Parts;
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
 use std::path::Path;
@@ -8,6 +9,7 @@ use std::path::Path;
 pub const BACKUP: &str = "before-import.vela";
 const LIMIT: usize = 1024 * 1024;
 const HEADER: &[u8] = b"Vela Shell settings v1\n";
+const PARTIAL: &[u8] = b"Vela Shell settings v2\n";
 const HOME: &str = "%USERPROFILE%";
 
 fn invalid() -> io::Error {
@@ -45,25 +47,50 @@ fn portable(c: &mut Config, from: &str, to: &str) -> io::Result<()> {
     Ok(())
 }
 
+#[cfg(test)]
 fn encode(cfg: &Config, user: &str) -> io::Result<Vec<u8>> {
-    let mut clean = cfg.clone();
+    encode_parts(cfg, user, Parts::default())
+}
+
+fn encode_parts(cfg: &Config, user: &str, parts: Parts) -> io::Result<Vec<u8>> {
+    if !parts.valid() { return Err(invalid()); }
+    let mut clean = if parts == Parts::default() { cfg.clone() } else { serde_json::from_value(parts.subset(cfg)?)? };
     portable(&mut clean, user, HOME)?;
-    let json = serde_json::to_vec(&clean)?;
-    let mut bytes = HEADER.to_vec();
+    let (mut bytes, json) = if parts == Parts::default() {
+        (HEADER.to_vec(), serde_json::to_vec(&clean)?)
+    } else {
+        (PARTIAL.to_vec(), serde_json::to_vec(&(parts.0, parts.subset(&clean)?))?)
+    };
     bytes.extend_from_slice(format!("{:x}\n", Sha256::digest(&json)).as_bytes());
     bytes.extend_from_slice(&json);
     if bytes.len() > LIMIT { return Err(invalid()); }
     Ok(bytes)
 }
 
+#[cfg(test)]
 fn decode(data: &[u8], local: &Config, user: &str) -> io::Result<Config> {
+    Ok(decode_parts(data, local, user, Parts::default())?.0)
+}
+
+fn decode_parts(data: &[u8], local: &Config, user: &str, requested: Parts) -> io::Result<(Config, Parts)> {
     if data.len() > LIMIT { return Err(invalid()); }
-    let body = data.strip_prefix(HEADER).ok_or_else(invalid)?;
+    let body = data.strip_prefix(HEADER).or_else(|| data.strip_prefix(PARTIAL)).ok_or_else(invalid)?;
     let (digest, json) = body.split_at_checked(65).ok_or_else(invalid)?;
     if digest != format!("{:x}\n", Sha256::digest(json)).as_bytes() { return Err(invalid()); }
     // Не использовать терпимый Config::parse: битые разделы нельзя заменить умолчаниями.
-    let mut cfg: Config = serde_json::from_slice(json).map_err(|_| invalid())?;
-    if serde_json::to_vec(&cfg)? != json { return Err(invalid()); }
+    let (mut cfg, available) = if data.starts_with(PARTIAL) {
+        let (mask, value): (u16, serde_json::Value) = serde_json::from_slice(json)?;
+        let parts = Parts(mask);
+        let cfg: Config = serde_json::from_value(value)?;
+        if !parts.valid() || serde_json::to_vec(&(mask, parts.subset(&cfg)?))? != json { return Err(invalid()); }
+        (cfg, parts)
+    } else {
+        let cfg: Config = serde_json::from_slice(json).map_err(|_| invalid())?;
+        if serde_json::to_vec(&cfg)? != json { return Err(invalid()); }
+        (cfg, Parts::default())
+    };
+    let selected = Parts(requested.0 & available.0);
+    if !selected.valid() { return Err(io::ErrorKind::NotFound.into()); }
     let before = cfg.clone();
     cfg.repair();
     if cfg != before || cfg.weather.town.as_ref().is_some_and(|t|
@@ -74,21 +101,31 @@ fn decode(data: &[u8], local: &Config, user: &str) -> io::Result<Config> {
     cfg.feeds.calendars.clone_from(&local.feeds.calendars);
     cfg.ai.sources.clone_from(&local.ai.sources);
     cfg.ai.accounts.clone_from(&local.ai.accounts);
-    Ok(cfg)
+    if selected != Parts::default() { cfg = selected.merge(local, &cfg)?; }
+    Ok((cfg, selected))
 }
 
+#[cfg(test)]
 pub fn load(path: &Path, current: &Config) -> io::Result<Config> {
+    Ok(load_parts(path, current, Parts::default())?.0)
+}
+
+pub fn load_parts(path: &Path, current: &Config, parts: Parts) -> io::Result<(Config, Parts)> {
     let mut data = Vec::new();
     File::open(path)?.take(LIMIT as u64 + 1).read_to_end(&mut data)?;
-    decode(&data, current, &home())
+    decode_parts(&data, current, &home(), parts)
 }
 
 pub fn export(path: &Path, cfg: &Config, replace: bool) -> io::Result<()> {
+    export_parts(path, cfg, replace, Parts::default())
+}
+
+pub fn export_parts(path: &Path, cfg: &Config, replace: bool, parts: Parts) -> io::Result<()> {
     if !path.extension().is_some_and(|e| e.eq_ignore_ascii_case("vela")) {
         return Err(invalid());
     }
-    let bytes = encode(cfg, &home())?;
-    decode(&bytes, cfg, &home())?;
+    let bytes = encode_parts(cfg, &home(), parts)?;
+    decode_parts(&bytes, cfg, &home(), parts)?;
     // Не перезаписываем соседний .tmp или чужой файл при прерывании экспорта.
     let tmp = path.with_extension(format!("vela.{}.tmp", std::process::id()));
     let mut f = File::create_new(&tmp)?;

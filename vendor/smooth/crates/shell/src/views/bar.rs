@@ -264,6 +264,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 let r = rect(from, 4.0, f.x - from, f.h - 8.0);
                 if let Some(ui) = &mut f.ui {
                     let s = ui.spot(r, label, 16.0, act);
+                    if matches!(s.act, Act::Url(_)) { s.tip = Some(label.into()); }
                     s.alt = Act::Open(What::Menu(Menu::Bar));
                     s.detail = detail;
                 }
@@ -274,6 +275,25 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                     f.gap(5.0);
                     f.text(&degrees(st, w.temp), 13.0, 600, c.text);
                 });
+            }
+            use smooth_platform::net::indicators::Status;
+            for (show, label, icon, status, url) in [
+                (st.cfg.bar.show_vpn, "VPN", g::SHIELD, st.net.vpn, "ms-settings:network-vpn"),
+                (st.cfg.bar.show_proxy, tr("Proxy"), g::LINK, st.net.proxy, "ms-settings:network-proxy"),
+            ] {
+                if !show { continue; }
+                let (message, color) = match status {
+                    Status::Off if label == "VPN" => (tr("No VPN on the IPv4 route"), c.faint),
+                    Status::Off => (tr("Manual proxy off"), c.faint),
+                    Status::Routed => (tr("Tunnel route, no recent traffic"), c.warn),
+                    Status::Traffic => (tr("Tunnel receiving traffic"), c.good),
+                    Status::Listening => (tr("Local port available"), c.good),
+                    Status::Unavailable => (tr("Not connected"), c.bad),
+                    Status::Unverified => (tr("Remote proxy or script, not tested"), c.warn),
+                    Status::Unknown => (tr("Status unknown"), c.dim),
+                };
+                let hint = format!("{label} · {message}");
+                chunk(f, &hint, String::new(), Act::Url(url.into()), &mut |f| f.icon(icon, 15.0, color));
             }
             let now = format!("{}, {}", if st.net.name.is_empty() { tr("Not connected") } else { &st.net.name }, percent(st.sound.volume));
             chunk(f, tr("Quick settings"), now, Act::Toggle(What::Quick(Quick::Main)), &mut |f| {

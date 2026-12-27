@@ -80,6 +80,7 @@ pub enum Menu {
 pub enum Page {
     General,
     Look,
+    Wallpaper,
     Bar,
     Home,
     Search,
@@ -93,7 +94,7 @@ pub enum Page {
     About,
 }
 impl Page {
-    pub const ALL: [Page; 12] = [Page::General, Page::Look, Page::Bar, Page::Home, Page::Search, Page::Tools, Page::Alerts, Page::Keys, Page::Feeds, Page::Privacy, Page::Transfer, Page::About];
+    pub const ALL: [Page; 13] = [Page::General, Page::Look, Page::Wallpaper, Page::Bar, Page::Home, Page::Search, Page::Tools, Page::Alerts, Page::Keys, Page::Feeds, Page::Privacy, Page::Transfer, Page::About];
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -222,6 +223,7 @@ pub enum Act {
     Tray(usize),
     TrayMenu(usize),
     Wallpaper(String),
+    Background(crate::background::Action),
     ScreenDay(i64),
     Url(String),
     Reveal(String),
@@ -231,6 +233,7 @@ pub enum Act {
     Update,
     ColorPicker,
     Transfer(crate::transfer::Action),
+    Parts(crate::transfer::Parts),
     Quit,
 }
 
@@ -340,6 +343,7 @@ pub enum Pill {
 
 pub struct State {
     pub has_backup: bool,
+    pub parts: crate::transfer::Parts,
     pub cfg: Config,
     pub look: os::util::SystemLook,
     pub pal: Palette,
@@ -410,6 +414,7 @@ pub struct State {
     pub update: Update,
     pub wallpaper: Option<Rc<Bitmap>>,
     pub wallpapers: Vec<String>,
+    pub background: crate::background::Panel,
     pub recent: Vec<(String, String)>,
     pub timer: Option<Timer>,
 
@@ -447,6 +452,7 @@ impl State {
             pal: Palette::new(true, accent, cfg.look.tint),
             cfg,
             has_backup: false,
+            parts: Default::default(),
             look,
             accent,
             now,
@@ -505,6 +511,7 @@ impl State {
             update: Update::default(),
             wallpaper: None,
             wallpapers: vec![],
+            background: Default::default(),
             recent: vec![],
             timer: None,
             top_card: None,

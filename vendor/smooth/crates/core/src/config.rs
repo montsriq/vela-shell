@@ -192,6 +192,10 @@ pub struct Look {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Bar {
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub show_vpn: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub show_proxy: bool,
     pub edge: Edge,
     pub order: Vec<Island>,
     pub all_screens: bool,
@@ -374,6 +378,8 @@ impl Default for Bar {
         use Island::*;
         Self {
             edge: Edge::Bottom,
+            show_vpn: false,
+            show_proxy: false,
             order: vec![Disk, Memory, Cpu, Tray, Status, Pill, Apps],
             all_screens: true,
             apps_on: AppsOn::Everywhere,

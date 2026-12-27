@@ -88,7 +88,11 @@ pub(crate) fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
     Some(vec![match name {
         "layouts" => What::Menu(Menu::Layouts(0, crate::language::choices())),
         "layout-tip" => What::Tip("RU".into()),
-        "bar" => {
+        "bar" | "network-bar" => {
+            if name == "network-bar" {
+                st.cfg.bar.show_vpn = true;
+                st.cfg.bar.show_proxy = true;
+            }
             st.code = None;
             return Some(vec![]);
         }
@@ -200,6 +204,11 @@ pub(crate) fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 }
                 _ => What::Clips,
             }
+        }
+        "wallpaper-settings" => {
+            st.background.load();
+            st.wallpapers = os::wallpaper::choices(12);
+            What::Settings(Page::Wallpaper)
         }
         "transfer" => { st.has_backup = true; What::Settings(Page::Transfer) }
         "about" => {
@@ -727,6 +736,8 @@ pub(crate) fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> Sta
     let wifi = |s: &str, signal, secure, known, connected| os::net::Wifi { ssid: s.into(), signal, secure, known, connected, profile: String::new() };
     let bt = |n: &str, connected, battery| os::net::Bluetooth { name: n.into(), connected, battery };
     st.net = os::net::Net {
+        vpn: os::net::indicators::Status::Traffic,
+        proxy: os::net::indicators::Status::Off,
         online: true,
         name: "Lighthouse".into(),
         wireless: true,

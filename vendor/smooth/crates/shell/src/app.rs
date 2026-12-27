@@ -254,6 +254,7 @@ impl App {
             codex: None,
             loader: Loader::new(&link),
         };
+        let _ = to.net.send(net::Cmd::Indicators(st.cfg.bar.show_vpn, st.cfg.bar.show_proxy));
         let mut a = App {
             gfx,
             st,
@@ -870,6 +871,7 @@ impl App {
         let st = &mut self.st;
         match m {
             Msg::Transfer(result) => self.finish_transfer(result),
+            Msg::Background(result) => self.finish_background(result),
             Msg::Key(k) => self.key(k),
             Msg::Players(players) => {
                 st.players = players;
@@ -1636,6 +1638,10 @@ impl App {
                 }
             }
             What::Widget(Island::Wallpaper) => jobs::wallpapers(&self.link),
+            What::Settings(Page::Wallpaper) => {
+                self.background(crate::background::Action::Load);
+                jobs::wallpapers(&self.link);
+            }
             What::Widget(Island::ScreenTime) => {
                 self.st.screen_day = 0;
                 self.screen_time();
@@ -1940,6 +1946,9 @@ impl App {
         }
         self.unsaved.config = true;
         self.after(Tick::Save, 400);
+        if (was.bar.show_vpn, was.bar.show_proxy) != (now.bar.show_vpn, now.bar.show_proxy) {
+            let _ = self.to.net.send(net::Cmd::Indicators(now.bar.show_vpn, now.bar.show_proxy));
+        }
         if was.alerts != now.alerts {
             self.sync_max();
             if was.alerts.destination() != now.alerts.destination() || was.alerts.banner_apps != now.alerts.banner_apps { self.sync_banners(); }

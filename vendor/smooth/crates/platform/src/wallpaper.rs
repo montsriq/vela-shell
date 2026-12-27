@@ -6,7 +6,7 @@ use windows::Win32::Foundation::RECT;
 use windows::Win32::System::Com::*;
 use windows::Win32::UI::Shell::*;
 
-fn desktop() -> Result<IDesktopWallpaper> {
+pub fn desktop() -> Result<IDesktopWallpaper> {
     unsafe { CoCreateInstance(&DesktopWallpaper, None, CLSCTX_ALL) }
 }
 
@@ -82,11 +82,15 @@ pub fn set(path: &str) -> bool {
     unsafe { desktop().and_then(|d| d.SetWallpaper(PCWSTR::null(), &HSTRING::from(path))).is_ok() }
 }
 
+pub fn frame_cache(path: &std::path::Path) -> bool {
+    path.ends_with(r"frame-rust\static-sync")
+}
+
 /// Pictures to choose from: next to the current one, in Pictures\Wallpapers, and the ones that come with Windows.
 pub fn choices(max: usize) -> Vec<String> {
     let mut dirs = vec![];
     if let Picture::File(f) = current(0, 0) {
-        dirs.extend(std::path::Path::new(&f).parent().filter(|p| !p.ends_with("Themes")).map(|p| p.to_path_buf()));
+        dirs.extend(std::path::Path::new(&f).parent().filter(|p| !p.ends_with("Themes") && !frame_cache(p)).map(|p| p.to_path_buf()));
     }
     if let Some(h) = std::env::var_os("USERPROFILE") {
         dirs.push(std::path::Path::new(&h).join(r"Pictures\Wallpapers"));
@@ -114,4 +118,12 @@ pub fn choices(max: usize) -> Vec<String> {
     }
     out.truncate(max);
     out
+}
+
+#[cfg(test)]
+#[test]
+fn excludes_frame_backup_folder_from_gallery() {
+    use std::path::Path;
+    assert!(frame_cache(Path::new(r"C:\Users\Me\AppData\Local\frame-rust\static-sync")));
+    assert!(!frame_cache(Path::new(r"C:\Pictures\static-sync")));
 }

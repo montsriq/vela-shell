@@ -8,6 +8,7 @@ use smooth_core::i18n::tr;
 use smooth_core::release::Version;
 use smooth_core::{rect, Rect};
 use std::rc::Rc;
+mod background;
 
 pub const W: f32 = 880.0;
 pub const H: f32 = 620.0;
@@ -19,6 +20,7 @@ fn page(p: Page) -> (char, &'static str) {
     match p {
         Page::General => (g::SETTINGS, tr("General")),
         Page::Look => (g::BRUSH, tr("Appearance")),
+        Page::Wallpaper => (g::PICTURE, tr("Wallpaper")),
         Page::Bar => (g::APPS, tr("Bar")),
         Page::Home => (g::HOME, tr("Home panel")),
         Page::Search => (g::SEARCH, tr("Start and search")),
@@ -43,8 +45,9 @@ pub fn draw(ui: &mut Ui, p: Page) {
     top.cut_left(10.0);
     ui.text(smooth_core::APP, top, 15.0, 600, c.text);
     nav.cut_top(6.0);
+    let item_height = (nav.h / Page::ALL.len() as f32).min(40.0);
     for x in Page::ALL {
-        let r = nav.cut_top(40.0).inset(0.0, 1.5);
+        let r = nav.cut_top(item_height).inset(0.0, 1.5);
         let on = x == p;
         let (gl, name) = page(x);
         if on {
@@ -237,6 +240,7 @@ fn rows(l: &mut List, p: Page) {
             l.note(tr("The Windows taskbar hides while this runs"));
             l.toggle(tr("Step aside for games"), tr("Hides everything and lets go of the keyboard while a game is full screen"), cfg.games.step_aside, |c| c.games.step_aside ^= true);
         }
+        Page::Wallpaper => background::draw(l),
         Page::Look => {
             l.section(tr("Glass"));
             l.pick(tr("Theme"), "", picks!(cfg.look.theme, look.theme; tr("Dark") => Theme::Dark, tr("Light") => Theme::Light, tr("Like Windows") => Theme::Auto));
@@ -276,6 +280,9 @@ fn rows(l: &mut List, p: Page) {
             l.toggle(tr("Brief alerts"), tr("Task completed, timer finished or audio output changed"), g.top_briefs, |c| c.general.top_briefs ^= true);
             l.toggle(tr("File shelf"), tr("Drop files on the island, then drag them out to copy"), g.top_shelf, |c| c.general.top_shelf ^= true);
             l.toggle(tr("Leave room for tabs"), tr("Move down when a window reaches the top edge"), g.top_adaptive, |c| c.general.top_adaptive ^= true);
+            l.section(tr("Network indicators"));
+            l.toggle("VPN", tr("IPv4 route and incoming traffic"), cfg.bar.show_vpn, |c| c.bar.show_vpn ^= true);
+            l.toggle(tr("Proxy"), tr("System proxy and local port"), cfg.bar.show_proxy, |c| c.bar.show_proxy ^= true);
             l.section(tr("Position"));
             l.pick(tr("Place on the screen"), "", picks!(cfg.bar.edge, bar.edge; tr("Bottom") => Edge::Bottom, tr("Top") => Edge::Top));
             l.toggle(tr("On every screen"), "", cfg.bar.all_screens, |c| c.bar.all_screens ^= true);
@@ -454,10 +461,34 @@ fn rows(l: &mut List, p: Page) {
             l.field("GitHub", tr("Shows public contributions of this user"), Field::Github, tr("User name"));
         }
         Page::Transfer => {
-            use crate::transfer::Action;
-            l.section(tr("Settings file"));
-            l.button(tr("Save a copy"), tr("Create a .vela file for another PC"), tr("Export"), Act::Transfer(Action::Export));
-            l.button(tr("Load from a file"), tr("Review and confirm before replacing settings"), tr("Import"), Act::Transfer(Action::Import));
+            use crate::transfer::{Action, Parts};
+            let parts = st.parts;
+            let all = parts == Parts::default();
+            let count = format!("{} · {} / {}", tr("Import and export"), parts.0.count_ones(), Parts::LABELS.len());
+            l.button(&count, "", if all { tr("Deselect all") } else { tr("Select all") }, Act::Parts(if all { Parts(0) } else { Parts::default() }));
+            let columns = if l.a.w < 480.0 { 1 } else { 2 };
+            for (i, row) in Parts::LABELS.chunks(columns).enumerate() {
+                let cells = l.a.cut_top(50.0).columns(columns, 8.0);
+                for (j, (&label, a)) in row.iter().zip(cells).enumerate() {
+                    let bit = 1 << (i * columns + j);
+                    let mut cell = List { ui: l.ui, a, dry: l.dry };
+                    cell.switch(tr(label), "", parts.0 & bit != 0, Act::Parts(Parts(parts.0 ^ bit)));
+                }
+            }
+            if parts.valid() {
+                let cells = l.a.cut_top(54.0).inset(0.0, 9.0).columns(2, 8.0);
+                if !l.dry {
+                    for ((name, detail, action), r) in [
+                        ("Export", "Create a .vela file for another PC", Action::Export),
+                        ("Import", "Review and confirm before replacing settings", Action::Import),
+                    ].into_iter().zip(cells) {
+                        l.ui.button(r, None, tr(name), Kind::Normal, Act::Transfer(action)).detail = tr(detail).into();
+                    }
+                }
+            } else {
+                l.note(tr("Select at least one group"));
+            }
+            l.note(tr("Only selected groups in the file will be applied. Restore uses all groups."));
             l.section(tr("On this PC"));
             if st.has_backup {
                 l.button(tr("Previous settings"), tr("Go back to the last saved configuration"), tr("Restore"), Act::Transfer(Action::Restore));
@@ -465,7 +496,6 @@ fn rows(l: &mut List, p: Page) {
                 l.note(tr("Before importing, Vela saves your current settings. You can restore them here."));
             }
             l.section(tr("What is included"));
-            l.note(tr("Appearance, panels, island, pins, notifications, weather and shortcuts. Apps and custom icon files must be installed separately."));
             l.note(tr("Clipboard, history, calendar links and AI accounts stay on this PC. The file may contain names, paths and your city. Keep it private."));
         }
         Page::Privacy => {
@@ -542,7 +572,7 @@ fn tool_rows(l: &mut List) {
         }
     }
     if inventory.frame {
-        l.note(tr("Frame Rust can manage live wallpapers on the Explorer desktop."));
+        l.button("Frame Rust", tr("Live wallpapers"), tr("Wallpaper"), Act::Open(What::Settings(Page::Wallpaper)));
     }
 }
 

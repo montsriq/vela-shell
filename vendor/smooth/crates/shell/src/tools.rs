@@ -61,12 +61,15 @@ fn tools_dir() -> Option<PathBuf> {
     Some(std::env::current_exe().ok()?.parent()?.join("tools"))
 }
 
+pub fn frame() -> Option<PathBuf> {
+    Some(PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join(r"Programs\frame-rust\frame-rust.exe"))
+}
+
 /// Вызывается вместе со сканированием приложений, вне потока отрисовки.
 pub fn scan() -> Inventory {
     let dir = tools_dir();
     let available = ALL.iter().filter(|t| dir.as_ref().is_some_and(|p| p.join(t.exe).is_file())).map(|t| t.key).collect();
-    // Frame продолжает управлять живыми обоями самостоятельно. Только проверяем наличие.
-    let frame = std::env::var_os("LOCALAPPDATA").is_some_and(|p| Path::new(&p).join(r"Programs\frame-rust\frame-rust.exe").is_file());
+    let frame = frame().is_some_and(|p| p.is_file());
     Inventory { ready: true, available, arke: arke().is_file(), frame }
 }
 

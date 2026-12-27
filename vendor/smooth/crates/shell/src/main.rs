@@ -21,6 +21,7 @@ mod surface;
 mod take;
 mod tools;
 mod transfer;
+mod background;
 mod updates;
 mod ui;
 mod uia;

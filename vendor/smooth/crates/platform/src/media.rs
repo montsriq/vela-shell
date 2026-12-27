@@ -274,7 +274,9 @@ pub fn start(post: Post<Option<Track>>, post_players: Post<Vec<Player>>, ignore_
                 cmd = Cmd::Players;
             }
             if cmd == Cmd::Sessions {
-                all = m.GetSessions().map(|v| v.into_iter().collect()).unwrap_or_default();
+                all = m.GetSessions().map(|v| v.into_iter().filter(|s| {
+                    s.SourceAppUserModelId().is_ok_and(|id| !codex_source(&id.to_string()))
+                }).collect()).unwrap_or_default();
                 // A stale preview click must never control a replacement session.
                 transports = all
                     .iter()
@@ -321,7 +323,7 @@ pub fn start(post: Post<Option<Track>>, post_players: Post<Vec<Player>>, ignore_
                 let manual = picked.as_ref().and_then(|p| all.iter().find(|s| name(s) == *p).cloned());
                 if manual.is_none() { picked = None; }
                 let chosen = manual.or_else(|| {
-                    let current = m.GetCurrentSession().ok().filter(|s| videos.is_none() || all.contains(s));
+                    let current = m.GetCurrentSession().ok().filter(|s| all.contains(s));
                     let key = transports.iter().find(|t| Some(&t.session) == current.as_ref()).map(|t| t.key);
                     playing_key(&players, key)
                         .and_then(|k| transports.iter().find(|t| t.key == k))
@@ -381,10 +383,26 @@ pub fn start(post: Post<Option<Track>>, post_players: Post<Vec<Player>>, ignore_
     tx
 }
 
+fn codex_source(app: &str) -> bool {
+    let id = app.rsplit(['\\', '/']).next().unwrap_or(app);
+    id.eq_ignore_ascii_case("codex.exe") || id.eq_ignore_ascii_case("codex")
+        || id.eq_ignore_ascii_case("OpenAI.Codex") || id.eq_ignore_ascii_case("OpenAI.Codex_2p2nqsd0c76g0!App")
+}
+
 fn playing_key(players: &[Player], current: Option<u64>) -> Option<u64> {
     let mut playing = players.iter().filter(|p| p.playing).map(|p| p.key);
     let first = playing.next()?;
     Some(playing.find(|k| Some(*k) == current).unwrap_or(first))
+}
+
+#[test]
+fn excludes_codex_as_a_media_source_only() {
+    for app in ["OpenAI.Codex_2p2nqsd0c76g0!App", "Codex", r"C:\Apps\CODEX.EXE"] {
+        assert!(codex_source(app));
+    }
+    for app in ["Chrome", "Codex Player", "OpenAI.ChatGPT_2p2nqsd0c76g0!App", "Spotify.exe"] {
+        assert!(!codex_source(app));
+    }
 }
 
 #[test]
