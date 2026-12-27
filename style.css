@@ -1,0 +1,99 @@
+/* Палитра и форма панели «О программе» в Vela Shell. */
+:root {
+  color-scheme: dark;
+  --bg: #101014;
+  --panel: rgb(16 16 20 / 78%);
+  --text: #f6f6f8;
+  --muted: rgb(255 255 255 / 72%);
+  --line: rgb(255 255 255 / 12%);
+  --accent: #7aa2f7;
+  --on-accent: #101014;
+  --link: color-mix(in srgb, var(--accent) 70%, white);
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    color-scheme: light;
+    --bg: #f3f3f3;
+    --panel: rgb(255 255 255 / 88%);
+    --text: #16161a;
+    --muted: rgb(0 0 0 / 65%);
+    --line: rgb(0 0 0 / 12%);
+    --accent: #0067c0;
+    --on-accent: white;
+    --link: var(--accent);
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  min-height: 100vh;
+  padding: clamp(12px, 5vw, 56px);
+  background: linear-gradient(110deg, #3c4c78, #ac6688) fixed var(--bg);
+  color: var(--text);
+  font: 1rem/1.6 "Segoe UI", system-ui, sans-serif;
+  overflow-wrap: anywhere;
+}
+.shell {
+  max-width: 52rem;
+  margin: auto;
+  padding: 0 clamp(20px, 6vw, 56px);
+  border: 1px solid var(--line);
+  border-radius: 28px;
+  background: var(--panel);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 22%);
+}
+header, footer, .brand, .action {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+header, footer { flex-wrap: wrap; padding: 16px 0; gap: 0 20px; font-size: .9375rem; }
+header { justify-content: space-between; border-bottom: 1px solid var(--line); }
+footer { border-top: 1px solid var(--line); }
+a { color: var(--link); text-underline-offset: .22em; }
+header a, footer a { display: inline-flex; gap: 6px; align-items: center; min-height: 44px; text-decoration: none; }
+header a, footer a[aria-current] { color: var(--text); }
+footer a[aria-current], a:hover { text-decoration: underline; }
+a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+.brand { font-weight: 600; }
+.brand span {
+  width: 10px;
+  height: 10px;
+  border-radius: 4px;
+  margin: 0 12px 12px 0;
+  background: var(--accent);
+  box-shadow: 12px 0 var(--link), 0 12px var(--link), 12px 12px var(--accent);
+}
+main { padding: clamp(28px, 5vw, 48px) 0; }
+h1, h2 { font-weight: 600; line-height: 1.17; text-wrap: balance; }
+h1 { margin: 8px 0 16px; font-size: clamp(1.5rem, 5vw, 2.5rem); letter-spacing: -.025em; }
+h2 { font-size: 1.25rem; margin: 32px 0 12px; }
+p { margin: 0 0 12px; }
+p:last-child { margin-bottom: 0; }
+.meta { color: var(--muted); font-size: .875rem; }
+.lead { font-size: 1.125rem; line-height: 1.5; }
+.action {
+  width: fit-content;
+  max-width: 100%;
+  margin: 24px 0 40px;
+  padding: 10px 16px;
+  border-radius: 12px;
+  color: var(--on-accent);
+  background: var(--accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+.action:hover { filter: brightness(1.06); }
+ol { padding-left: 1.4em; }
+li { padding-left: 4px; margin-bottom: 12px; }
+li::marker { color: var(--link); font-weight: 600; }
+code { font-size: .94em; }
+@media (max-width: 34rem) {
+  .shell { border-radius: 16px; }
+  footer { align-items: start; flex-direction: column; }
+  .action { font-size: .9375rem; }
+}
+@media (forced-colors: active) {
+  .action { border: 1px solid ButtonText; }
+  a:focus-visible { outline-color: Highlight; }
+}
