@@ -1,0 +1,12 @@
+{
+ "title":"Wavy Grass · Туман",
+ "type":"web","file":"index.html","preview":"preview.jpg","contentrating":"Everyone",
+ "general":{"properties":{
+  "height":{"type":"slider","order":1,"text":"Высота часов","min":20,"max":78,"value":68},
+  "size":{"type":"slider","order":2,"text":"Размер часов","min":55,"max":145,"value":100},
+  "opacity":{"type":"slider","order":3,"text":"Непрозрачность часов","min":0,"max":100,"value":84},
+  "depth":{"type":"slider","order":4,"text":"Сила эффекта глубины","min":0,"max":100,"value":100},
+  "date":{"type":"bool","order":5,"text":"Показывать дату","value":true},
+  "light":{"type":"bool","order":6,"text":"Освещение по времени суток","value":true}
+ }}
+}

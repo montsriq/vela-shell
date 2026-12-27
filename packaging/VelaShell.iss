@@ -41,6 +41,10 @@ en.Login=Start Vela Shell when I sign in
 ru.Login=Запускать Vela Shell при входе в Windows
 en.Preview=Preview
 ru.Preview=Предпросмотр
+en.Wallpaper=Live wallpaper – Wavy Grass
+ru.Wallpaper=Живые обои «Туман»
+en.OpenWallpaper=Open the Wavy Grass wallpaper folder for import into Frame Rust
+ru.OpenWallpaper=Открыть папку обоев «Туман» для импорта в Frame Rust
 en.Quit=Exit Vela Shell
 ru.Quit=Выйти из Vela Shell
 en.Busy=Close Vela Shell and its tools, then try again.
@@ -70,15 +74,18 @@ Source: "..\LICENSE-MIT"; DestDir: "{app}\licenses"
 Source: "..\LICENSE-APACHE"; DestDir: "{app}\licenses"
 Source: "..\plugins\topbar\LICENSE-UNICODE"; DestDir: "{app}\licenses"
 Source: "..\target\ThirdParty.txt"; DestDir: "{app}\licenses"
+Source: "..\assets\wavy_grass_clock_v2\*"; DestDir: "{app}\Wallpapers\wavy_grass_clock_v2"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\Vela Shell"; Filename: "{app}\VelaShell.exe"; Parameters: "--shell"
 Name: "{group}\{cm:Preview}"; Filename: "{app}\VelaShell.exe"; Parameters: "--preview"
+Name: "{group}\{cm:Wallpaper}"; Filename: "{app}\Wallpapers\wavy_grass_clock_v2"
 Name: "{group}\{cm:Quit}"; Filename: "{app}\VelaShell.exe"; Parameters: "--quit"
 Name: "{userdesktop}\Vela Shell"; Filename: "{app}\VelaShell.exe"; Parameters: "--shell"; Tasks: desktopicon
 Name: "{userstartup}\Vela Shell"; Filename: "{app}\VelaShell.exe"; Parameters: "--shell"; Tasks: login
 
 [Run]
+Filename: "{app}\Wallpapers\wavy_grass_clock_v2"; Description: "{cm:OpenWallpaper}"; Flags: shellexec nowait postinstall unchecked skipifsilent
 Filename: "{app}\VelaShell.exe"; Parameters: "--shell"; Description: "{cm:LaunchProgram,Vela Shell}"; Flags: nowait postinstall skipifsilent; Check: CanStart
 Filename: "{app}\VelaShell.exe"; Parameters: "--shell"; Flags: nowait skipifnotsilent; Check: RestartAfterUpdate
 

@@ -1,5 +1,7 @@
 # Vela Shell 1.0.1
 
+Живые обои «Wavy Grass · Туман» включены с разрешения владельца. В составе проекта используются Google Sans и Google Sans Flex по SIL Open Font License 1.1. Уведомления и лицензии шрифтов находятся рядом с ними в assets/wavy_grass_clock_v2.
+
 Vela Shell © 2026 montsriq. Независимая модификация от 27 декабря 2026 года. Windows — товарный знак Microsoft.
 
 * За основу оболочки взят [Smooth v0.5.0](https://github.com/fursonek/smooth/tree/42bcc18a8b64c7e0c5b82c5d0191aff53a04daea), © Smooth contributors. Объединённая оболочка Vela Shell распространяется под GPL-3.0-only без гарантий. См. [лицензию](vendor/smooth/LICENSE).
