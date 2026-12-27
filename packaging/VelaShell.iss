@@ -135,3 +135,29 @@ begin
   if FindWindowByClassName('VelaHost') <> 0 then Result := StopShell;
   if not Result then SuppressibleMsgBox(CustomMessage('Busy'), mbError, MB_OK, IDOK);
 end;
+
+function LaunchCompanion(Path: String): Integer;
+begin
+  if SameText(ExtractFileExt(Path), '.msi') then begin
+    if not Exec(ExpandConstant('{sys}\msiexec.exe'), '/i "' + Path + '" /norestart',
+      '', SW_SHOW, ewWaitUntilTerminated, Result) then RaiseException(SysErrorMessage(Result));
+  end else if not ShellExec('', Path, '', '', SW_SHOW, ewWaitUntilTerminated, Result) then
+    RaiseException(SysErrorMessage(Result));
+end;
+
+#include "Companions.iss"
+
+[Code]
+procedure InitializeWizard;
+begin
+  if not WizardSilent and not Updating then InitCompanions;
+end;
+
+procedure CurStepChanged(Step: TSetupStep);
+var
+  I: Integer;
+begin
+  if Step <> ssPostInstall then exit;
+  for I := 0 to 2 do
+    if Selected(I, WizardSilent, Updating) then FetchCompanion(I);
+end;

@@ -1,4 +1,4 @@
-# Vela Shell 1.0.0
+# Vela Shell 1.0.1
 
 Vela Shell © 2026 montsriq. Независимая модификация от 27 декабря 2026 года. Windows — товарный знак Microsoft.
 
@@ -7,4 +7,5 @@ Vela Shell © 2026 montsriq. Независимая модификация от 
 * Изменены работа с мониторами, отрисовка панелей и острова, уведомления, локализация, медиакарточки, поиск, интеграция Codex, запуск утилит и восстановление рабочего стола. Подготовлены новый установщик и собственный канал подписанных обновлений. Изменения затрагивают исходники в vendor/smooth и plugins. Новые файлы Vela Shell распространяются под GPL-3.0-only, если в них не указано иное.
 * Установщик собран с [Inno Setup](https://jrsoftware.org/isinfo.php), © Jordan Russell и Martijn Laan. Перечень библиотек и тексты уведомлений входят в licenses/ThirdParty.txt. Для native-windows-gui и winapi-build тексты взяты из [native-windows-gui](https://github.com/gabdube/native-windows-gui/blob/master/LICENSE) и [winapi-rs](https://github.com/retep998/winapi-rs/blob/0.3/LICENSE-MIT).
 * Погода предоставлена [Open-Meteo](https://open-meteo.com/) по [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Прогноз отображается в сокращённом виде.
-* [Соответствующие исходники и сценарий сборки](https://github.com/montsriq/vela-shell/tree/v1.0.0) доступны бесплатно. В каждом выпуске есть архив исходного кода для его тега.
+* [Arke](https://github.com/Koimsurai/Arke), [Frame Rust](https://github.com/aliumutidiz/frame-rust) и [Filee](https://github.com/KnifeLemon/Filee) распространяются авторами отдельно на собственных условиях. По выбору пользователя мастер загружает оригинальные установщики с GitHub.
+* [Соответствующие исходники и сценарий сборки](https://github.com/montsriq/vela-shell/tree/v1.0.1) доступны бесплатно. В каждом выпуске есть архив исходного кода для его тега.
