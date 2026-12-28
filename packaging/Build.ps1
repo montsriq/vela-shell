@@ -31,7 +31,13 @@ $licenses=foreach($pkg in $all | Sort-Object id -Unique){
     if(!$pkg.source -and $pkg.name -notin 'smooth-compose','smooth-motion','smooth-shapes'){continue}
     "===== $($pkg.name) $($pkg.version) | $($pkg.license) | $($pkg.repository) ====="
     $files=@(Get-ChildItem -LiteralPath (Split-Path $pkg.manifest_path) -File | Where-Object Name -Match '^(LICEN[CS]E|COPYING|NOTICE|COPYRIGHT|UNLICENSE)')
-    if(!$files){
+    if(!$files -and $pkg.name -in 'fxhash','mac','match_token' -and $pkg.license -match 'Apache-2\.0'){
+        if($pkg.name -eq 'fxhash'){'Copyright 2015 The Rust Project Developers.'}
+        $files=Get-Item 'LICENSE-APACHE'
+    }elseif(!$files -and $pkg.name -eq 'selectors' -and $pkg.license -eq 'MPL-2.0'){
+        "Source: https://crates.io/crates/selectors/$($pkg.version)"
+        $files=Get-Item 'packaging/selectors-LICENSE-MPL-2.0'
+    }elseif(!$files){
         $name=if($pkg.name -in 'webview2-com-sys','webview2-com-macros'){'webview2-com'}else{$pkg.name}
         $files=Get-Item "packaging/$name-LICENSE-MIT"
     }
