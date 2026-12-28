@@ -688,16 +688,15 @@ fn pill(f: &mut Flow, st: &State, monitor: isize) {
                 None => ui.p.icon(g::BELL, r, 20.0, c.dim),
             });
             f.gap(13.0);
-            let title = super::banners::line(if n.title.is_empty() { &n.app } else { &n.title });
-            let body = super::banners::line(if n.body.is_empty() { &n.app } else { &n.body });
+            let (title, body) = super::banners::lines(n);
             let w = f.sh.measure(&title, 13.5, 600, None).0.max(f.sh.measure(&body, 12.5, 400, None).0).clamp(150.0, 330.0).ceil() + 2.0;
             f.add(w, |ui, r| {
-                ui.text(&title, rect(r.x, 11.0, r.w, 20.0), 13.5, 600, c.text);
+                ui.text(&title, rect(r.x, if body.is_empty() { 20.0 } else { 11.0 }, r.w, 20.0), 13.5, 600, c.text);
                 ui.text(&body, rect(r.x, 31.0, r.w, 18.0), 12.5, 400, c.dim);
             });
             f.gap(8.0);
             f.add(30.0, |ui, r| {
-                ui.icon_button(r.center(28.0, 28.0), g::CLOSE, tr("Dismiss"), Act::HideToast);
+                ui.icon_button(r.center(28.0, 28.0), g::CLOSE, tr("Dismiss"), Act::HideToast(n.id));
             });
             f.gap(12.0);
         }

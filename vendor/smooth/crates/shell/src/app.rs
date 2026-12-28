@@ -413,8 +413,19 @@ impl App {
     /// Repaint what changed and find out when something happens next.
     fn settle(&mut self) -> Option<Instant> {
         if self.dirty != 0 {
+            if self.dirty & topic::TIMER != 0 && self.st.quiet()
+                && (self.st.code.is_some() || self.st.toast.is_some() || !self.st.banners.is_empty())
+            {
+                self.st.toast = None;
+                self.st.banners.clear();
+                self.st.code = None;
+                self.dirty |= topic::NOTES | topic::PILL;
+            }
             self.aside();
             let dirty = std::mem::take(&mut self.dirty);
+            if dirty & (topic::NOTES | topic::PILL) != 0 && self.st.code.is_none() && self.panel() == Some(&What::Code) {
+                self.close(false);
+            }
             if dirty & topic::NOTES != 0 {
                 self.st.refresh_badges();
                 if matches!(self.panel(), Some(What::AppNotes(id)) if !self.st.badges.contains_key(id)) {
@@ -516,7 +527,6 @@ impl App {
         let now = Instant::now();
         let ends = [self.st.volume_until, self.st.toast.as_ref().map(|t| t.until), self.st.code.as_ref().map(|c| c.until), self.st.shot.map(|s| s.until)];
         if let Some(t) = ends.into_iter().flatten().chain(self.st.banners.iter().map(|t| t.until)).filter(|t| *t > now).min() {
-            self.cancel(Tick::Pill);
             self.at(Tick::Pill, t);
         }
         let dance = self.visible && !self.game && playing && !self.motion.reduced && self.screens.iter().any(|s| s.has_wave());
@@ -543,7 +553,7 @@ impl App {
             }
             Tick::Cloud => self.cloud(crate::transfer::sync::Action::Check),
             Tick::WhatsNew => {
-                if self.quiet() { return; }
+                if self.st.quiet() { return; }
                 if !self.visible || self.game || !self.screens.iter().any(|s| s.banners_here)
                     || self.st.toast.is_some() || !self.st.banners.is_empty() {
                     self.after(Tick::WhatsNew, 5000);
@@ -594,9 +604,12 @@ impl App {
             }
             Tick::Pill => {
                 let now = Instant::now();
-                self.st.banners.retain(|t| t.until > now);
-                if self.st.toast.as_ref().is_some_and(|t| t.until <= now) {
-                    self.st.toast = None;
+                let stack = matches!(self.hover, Some((_, Slot::Banners, _)))
+                    || matches!(self.hover, Some((_, Slot::Top, _))) && self.st.cfg.alerts.destination() == Destination::Island;
+                let pill = matches!(self.hover, Some((w, Slot::Bar(Island::Pill), _))
+                    if self.screens.iter().any(|s| s.input == w && s.banners_here));
+                if self.st.expire_previews(now, stack, pill) {
+                    self.after(Tick::Pill, 1000);
                 }
                 if self.st.code.as_ref().is_some_and(|c| c.until <= now) {
                     self.st.code = None;
@@ -955,7 +968,7 @@ impl App {
             }
             Msg::Notes(e) => self.notes(e),
             Msg::Windows(wins::Change::MaxPopup(h)) => {
-                if wins::max_popup::ENABLED.load(Relaxed) && self.screens.iter().any(|s| s.banners_here) {
+                if wins::max_popup::ENABLED.load(Relaxed) {
                     wins::max_popup::receive(h, self.link.post(Msg::MaxNote));
                 }
             }
@@ -963,7 +976,7 @@ impl App {
                 if !wins::max_popup::ENABLED.load(Relaxed) { return; }
                 let n = st.add_max_note(m.title, m.body);
                 self.dirty |= topic::NOTES;
-                if !self.quiet() {
+                if st.can_interrupt(&n) {
                     self.present_banner(n, Duration::from_secs(self.st.cfg.alerts.seconds as u64));
                 }
             }
@@ -1464,6 +1477,8 @@ impl App {
             s.banners_here = here;
         }
         self.covered = covered;
+        let island = self.island_available();
+        if self.st.route_previews(island) { self.dirty |= topic::NOTES | topic::PILL; }
         self.aside();
     }
     /// Show as much of the bar on each screen as is wanted there.
@@ -1785,7 +1800,6 @@ impl App {
                 // От Codex показываем только проверенные поля моста в верхнем острове.
                 v.retain(|n| ![&n.app, &n.aumid].iter().any(|name| name.to_ascii_lowercase().contains("codex")));
                 self.st.replace_windows_notes(v);
-                self.st.banners.retain(|t| t.note.id == 0 || self.st.notes.iter().any(|n| n.id == t.note.id));
                 // Pictures of people go when their messages do.
                 let notes = &self.st.notes;
                 self.st.icons.borrow_mut().retain(|k, _| k.strip_prefix(FACE).is_none_or(|p| notes.iter().any(|n| n.face.as_ref().is_some_and(|f| f.path == p))));
@@ -1798,9 +1812,6 @@ impl App {
         }
         self.dirty |= topic::NOTES;
     }
-    pub fn quiet(&self) -> bool {
-        self.st.cfg.alerts.do_not_disturb || self.st.timer.as_ref().is_some_and(|t| t.focus && t.paused.is_none())
-    }
     /// Let the pill say something.
     pub fn toast(&mut self, n: notify::Note) {
         // The same thing said twice: by a program and by the phone, or as a balloon that Windows
@@ -1808,7 +1819,7 @@ impl App {
         let text = format!("{}\n{}\n{}", n.aumid, n.title, n.body);
         let again = self.said.0 == text && self.said.1.elapsed() < Duration::from_secs(4);
         self.said = (text, Instant::now());
-        if again || self.told_by_shot(&n.aumid) || !self.st.card_allowed(&n) {
+        if again || self.told_by_shot(&n.aumid) || !self.st.can_interrupt(&n) {
             return;
         }
         let secs = Duration::from_secs(self.st.cfg.alerts.seconds as u64);
@@ -1816,12 +1827,12 @@ impl App {
             if let Some(d) = smooth_core::codes::find(&format!("{}\n{}", n.title, n.body)) {
                 let from = if n.title.is_empty() { n.app.clone() } else { n.title.clone() };
                 self.keep(StashKind::Code { code: d.clone(), from: from.clone() });
-                self.st.code = Some(Code { digits: d, from, copied: false, until: Instant::now() + CODE });
+                self.st.code = Some(Code { id: n.id, source: n.aumid, digits: d, from, copied: false, until: Instant::now() + CODE });
                 self.dirty |= topic::PILL;
                 return;
             }
         }
-        if !self.quiet() { self.present_banner(n, secs); }
+        self.present_banner(n, secs);
     }
     fn island_available(&self) -> bool {
         self.st.top_card.is_none() && self.screens.iter().any(|s| s.shows_top() && !self.covered.contains(&s.m.id))
@@ -1833,7 +1844,15 @@ impl App {
         match self.st.cfg.alerts.destination() {
             Destination::Windows => return,
             Destination::Corner => banners::push(&mut self.st.banners, n, until, Destination::Corner),
-            Destination::Island if self.island_available() => banners::push(&mut self.st.banners, n, until, Destination::Island),
+            Destination::Island if self.island_available() => {
+                self.cancel(Tick::TopOpen);
+                self.st.toast = None;
+                banners::push(&mut self.st.banners, n, until, Destination::Island);
+            }
+            Destination::Island => {
+                self.st.banners.clear();
+                self.st.toast = Some(Toast { note: n, until, to: To::Sender });
+            }
             _ => self.st.toast = Some(Toast { note: n, until, to: To::Sender }),
         }
         self.dirty |= topic::NOTES;
@@ -1993,7 +2012,7 @@ impl App {
             let _ = self.to.net.send(net::Cmd::Indicators(now.bar.show_vpn, now.bar.show_proxy));
         }
         if was.alerts != now.alerts {
-            if was.alerts.private != now.alerts.private || was.alerts.muted != now.alerts.muted {
+            if !now.alerts.codes || self.st.quiet() || was.alerts.private != now.alerts.private || was.alerts.muted != now.alerts.muted {
                 self.st.code = None;
             }
             self.sync_max();

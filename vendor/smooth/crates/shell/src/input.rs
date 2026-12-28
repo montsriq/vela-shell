@@ -22,7 +22,8 @@ use windows::Win32::UI::Input::KeyboardAndMouse::*;
 fn press_key(label: &str, act: &Act) -> String {
     match act {
         Act::Url(url) if url.starts_with("codex://threads/") => url.clone(),
-        Act::NoteDismiss(id) | Act::NoteOpen(id) => format!("{label}:{id}"),
+        Act::NoteDismiss(id) | Act::NoteOpen(id) | Act::HideToast(id) => format!("{label}:{id}"),
+        Act::Banner { item, open } => format!("{label}:{}:{}:{open}", item.note.id, item.note.at),
         Act::AppNotesClear(ids) => format!("{label}:{ids:?}"),
         _ => label.into(),
     }
@@ -1286,6 +1287,13 @@ mod tests {
     #[test]
     fn a_replaced_notification_cancels_the_click() {
         assert_ne!(press_key("x", &Act::NoteDismiss(3)), press_key("x", &Act::NoteDismiss(4)));
+        let banner = |id| {
+            let mut item = crate::updates::notice(6);
+            item.note.id = id;
+            Act::Banner { item: std::rc::Rc::new(item), open: false }
+        };
+        assert_ne!(press_key("x", &banner(3)), press_key("x", &banner(4)));
+        assert_ne!(press_key("x", &Act::HideToast(3)), press_key("x", &Act::HideToast(4)));
         assert_ne!(press_key("x", &Act::AppNotesClear(vec![3])), press_key("x", &Act::AppNotesClear(vec![3, 4])));
     }
 

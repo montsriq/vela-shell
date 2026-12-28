@@ -233,7 +233,8 @@ impl App {
                     self.act(Act::Url(link), at);
                 }
             }
-            Act::HideToast => {
+            Act::HideToast(id) => {
+                if !self.st.toast.as_ref().is_some_and(|t| t.note.id == id) { return; }
                 self.st.toast = None;
                 self.dirty |= topic::NOTES;
             }
@@ -249,6 +250,8 @@ impl App {
                 if open {
                     if item.to == To::Update {
                         self.act(Act::Open(What::Update), at);
+                    } else if item.note.id != 0 {
+                        self.act(Act::NoteOpen(item.note.id), at);
                     } else if let Some(link) = item.note.link.clone() {
                         self.act(Act::Url(link), at);
                     } else if !item.note.aumid.is_empty() {
@@ -271,6 +274,7 @@ impl App {
                 let _ = self.to.notes.send(notify::Cmd::Clear);
                 self.st.notes.clear();
                 self.st.banners.clear();
+                self.st.code = None;
                 self.st.toast = None;
                 self.dirty |= topic::NOTES;
             }

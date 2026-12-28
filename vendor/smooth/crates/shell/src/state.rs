@@ -21,6 +21,8 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+mod notifications;
+
 /// Something that can be shown in a piece of glass.
 #[derive(Clone, Debug, PartialEq)]
 pub enum What {
@@ -195,7 +197,7 @@ pub enum Act {
     NoteOpen(u32),
     Banner { item: Rc<Toast>, open: bool },
     TestBanner,
-    HideToast,
+    HideToast(u32),
     /// Show a thread of T3 Code.
     Agent(String),
     NoteDismiss(u32),
@@ -313,6 +315,8 @@ impl Update {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Code {
+    pub id: u32,
+    pub source: String,
     pub digits: String,
     pub from: String,
     pub copied: bool,
@@ -695,6 +699,7 @@ impl State {
         self.notes.insert(0, note.clone());
         let mut count = 0;
         self.notes.retain(|n| n.aumid != MAX_LOCAL || { count += 1; count <= 20 });
+        if count > 20 { self.reconcile_previews(); }
         note
     }
     // Локальные номера убывают. Новые сообщения во время просмотра оставляем на панели.
@@ -716,17 +721,16 @@ impl State {
             notes.sort_by_key(|n| std::cmp::Reverse(n.at));
         }
         self.notes = notes;
+        self.reconcile_previews();
     }
     pub fn windows_ids(&self, ids: &[u32]) -> Vec<u32> {
         self.notes.iter().filter(|n| n.aumid != MAX_LOCAL && ids.contains(&n.id)).map(|n| n.id).collect()
     }
     pub fn card_allowed(&self, n: &os::notify::Note) -> bool {
-        let muted = &self.cfg.alerts.muted;
-        muted.is_empty() || !muted.contains(&n.aumid) && !muted.contains(&self.sender(n))
+        !self.has_alert_rule(&self.cfg.alerts.muted, n)
     }
     pub fn private_note(&self, n: &os::notify::Note) -> bool {
-        let ids = &self.cfg.alerts.private;
-        !ids.is_empty() && (ids.contains(&n.aumid) || ids.contains(&self.sender(n)))
+        self.has_alert_rule(&self.cfg.alerts.private, n)
     }
     pub fn preview_note<'a>(&self, n: &'a os::notify::Note) -> std::borrow::Cow<'a, os::notify::Note> {
         if !self.private_note(n) { return std::borrow::Cow::Borrowed(n); }
@@ -739,9 +743,10 @@ impl State {
     pub fn refresh_badges(&mut self) {
         self.badges.clear();
         if self.cfg.alerts.badges {
+            let hidden: HashSet<_> = self.cfg.alerts.no_badge.iter().map(|raw| self.notification_source(raw, "")).collect();
             for n in &self.notes {
                 let id = self.sender(n);
-                if !id.is_empty() && !self.cfg.alerts.no_badge.contains(&id) {
+                if !id.is_empty() && !hidden.contains(&id) && !hidden.contains(&n.aumid) {
                     self.badges.entry(id).or_default().push(n.id);
                 }
             }
@@ -749,6 +754,7 @@ impl State {
     }
     pub fn dismiss_notes(&mut self, ids: &[u32]) {
         self.notes.retain(|n| !ids.contains(&n.id));
+        if self.code.as_ref().is_some_and(|c| ids.contains(&c.id)) { self.code = None; }
         self.banners.retain(|t| !ids.contains(&t.note.id));
         if self.toast.as_ref().is_some_and(|t| ids.contains(&t.note.id)) {
             self.toast = None;

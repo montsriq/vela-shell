@@ -60,8 +60,15 @@ const ROW: f32 = 50.0;
 const AVATAR: f32 = 44.0;
 const CLOSE: f32 = 32.0;
 
-fn lines(n: &Note) -> (String, String) {
-    (line(if n.title.is_empty() { &n.app } else { &n.title }), line(if n.body.is_empty() { &n.app } else { &n.body }))
+pub fn lines(n: &Note) -> (String, String) {
+    let mut title = line(&n.title);
+    let mut body = line(&n.body);
+    if title.is_empty() { title = line(&n.app); }
+    if body.is_empty() || body == title {
+        body = line(&n.app);
+        if body == title { body.clear(); }
+    }
+    (title, body)
 }
 
 fn dimensions(text: f32, count: usize, screen: f32) -> (f32, f32) {
@@ -87,7 +94,7 @@ pub fn draw(ui: &mut Ui) {
         let (title, body) = lines(n);
         let action = |open| Act::Banner { item: item.clone(), open };
         let close = r.cut_right(CLOSE).center(28.0, 28.0);
-        ui.spot(r, &format!("{title}. {body}"), 14.0, action(true));
+        ui.spot(r, &format!("{title}. {body}"), 14.0, action(true)).detail = n.app.clone();
         ui.icon_button(close, g::CLOSE, tr("Dismiss"), action(false));
         let icon = r.cut_left(AVATAR);
         if item.to == To::Update {
@@ -96,7 +103,7 @@ pub fn draw(ui: &mut Ui) {
             ui.sender(n, icon.center(30.0, 30.0));
         }
         r.cut_right(4.0);
-        ui.text(&title, rect(r.x, r.y + 6.0, r.w, 19.0), 13.0, 600, c.text);
+        ui.text(&title, rect(r.x, r.y + if body.is_empty() { 15.0 } else { 6.0 }, r.w, 19.0), 13.0, 600, c.text);
         ui.text(&body, rect(r.x, r.y + 25.0, r.w, 18.0), 12.5, 400, c.dim);
     }
 }
@@ -153,6 +160,16 @@ mod tests {
         assert_eq!(dimensions(175.0, 1, 1920.0), (265.0, 56.0));
         assert_eq!(dimensions(900.0, 3, 1920.0), (312.0, 156.0));
         assert_eq!(dimensions(900.0, 1, 300.0), (276.0, 56.0));
+    }
+
+    #[test]
+    fn empty_payload_does_not_repeat_the_title() {
+        let mut n = Note { id: 1, app: "Mail".into(), aumid: "Mail".into(), title: "   ".into(), body: String::new(), at: 0, face: None, link: None };
+        assert_eq!(lines(&n), ("Mail".into(), String::new()));
+        n.title = "Letter".into();
+        assert_eq!(lines(&n), ("Letter".into(), "Mail".into()));
+        n.body = "Letter".into();
+        assert_eq!(lines(&n), ("Letter".into(), "Mail".into()));
     }
 
     #[test]

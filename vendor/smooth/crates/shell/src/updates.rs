@@ -60,9 +60,9 @@ pub fn installed() -> Release {
     Release {
         version,
         notes: vec![
-            Note::Item(tr("Keep MAX active for three seconds to clear earlier MAX banners from Vela.").into()),
-            Note::Item(tr("New arrivals stay on the bar. This does not mark chats as read in MAX.").into()),
-            Note::Item(tr("Only the main MAX window counts.").into()),
+            Note::Item(tr("Cards stay visible while you hover over them.").into()),
+            Note::Item(tr("Closing a card keeps the notification in the list.").into()),
+            Note::Item(tr("If the island hides, the card moves to the bar without restarting its timer.").into()),
             Note::Item(tr("Reopen these notes any time in Settings → About.").into()),
         ],
         page: format!("https://github.com/{REPO}/releases/tag/v{version}"),
@@ -74,7 +74,7 @@ pub fn notice(seconds: u32) -> Toast {
     let note = smooth_platform::notify::Note {
         id: 0, app: smooth_core::APP.into(), aumid: String::new(),
         title: tr("Vela Shell {} installed").replace("{}", &Version::own().to_string()),
-        body: tr("MAX notification badges").into(),
+        body: tr("Notification cards").into(),
         at: util::now(), face: None, link: None,
     };
     Toast { note, until: Instant::now() + Duration::from_secs(seconds as u64), to: To::Update }

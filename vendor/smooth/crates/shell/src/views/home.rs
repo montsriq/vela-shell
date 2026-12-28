@@ -328,9 +328,11 @@ fn note_row(ui: &mut Ui, mut r: Rect, n: &smooth_platform::notify::Note, preview
     ui.spot(r.inset(0.0, 1.0), &label, 12.0, Act::NoteOpen(n.id));
     if !ui.p.sees(r) { return; }
     r.cut_left(8.0);
-    ui.sender(n, r.cut_left(34.0).center(32.0, 32.0));
+    let mut icon = r.cut_left(34.0);
+    icon.h = icon.h.min(row_height(Tab::Notes));
+    ui.sender(n, icon.center(32.0, 32.0));
     r.cut_left(10.0);
-    ui.right(&when, rect(r.right() - 60.0, r.y + 8.0, 56.0, 16.0), 11.5, 400, c.faint);
+    ui.right(&when, rect(r.right() - 60.0, r.y + 8.0, 56.0, 16.0), 11.5, 400, c.dim);
     ui.text(if n.title.is_empty() { &n.app } else { &n.title }, rect(r.x, r.y + 6.0, r.w - 64.0, 20.0), 13.0, 600, c.text);
     let body = if n.body.is_empty() { n.app.clone() } else if preview { n.body.clone() } else { n.body.replace('\n', " ") };
     ui.p.text(&body, rect(r.x, r.y + 25.0, r.w, r.h - 30.0), smooth_compose::TextStyle { size: 12.0, weight: 400, align: Align::Left, color: c.dim, wrap: true });
