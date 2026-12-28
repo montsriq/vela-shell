@@ -4,6 +4,9 @@
 extern crate winrust_common;
 
 mod sites;
+mod catalog;
+mod progress;
+mod playback;
 mod ui;
 mod web;
 
@@ -21,13 +24,15 @@ use windows_sys::Win32::UI::HiDpi::*;
 use winrust_common::style;
 
 const NEXT: u32 = WM_APP + 1;
+const LOADED: u32 = WM_APP + 2;
+const RECORD: usize = 2;
 const TIMEOUT: usize = 1;
 const BACK: i32 = 10;
 const REFRESH: i32 = 11;
 const RETRY: i32 = 12;
 
 #[derive(Clone, Copy, PartialEq)]
-enum Phase { Connecting, Ready, Unavailable }
+enum Phase { Library, Connecting, Ready, Unavailable }
 
 impl Phase {
     fn switch(self, active: usize, next: usize) -> bool {
@@ -40,12 +45,16 @@ impl Phase {
 }
 
 struct App {
+    home: RefCell<ui::home::Screen>,
+    search: ui::search::Search,
+    playing: RefCell<Option<catalog::Title>>,
     window: HWND,
     controller: ICoreWebView2Controller,
     view: ICoreWebView2_8,
     service: Cell<usize>,
     before_selection: Cell<Option<usize>>,
     attempt: Cell<usize>,
+    serial: Cell<usize>,
     navigation: Cell<u64>,
     phase: Cell<Phase>,
     restore: Cell<Option<WINDOWPLACEMENT>>,
@@ -64,6 +73,7 @@ fn with_app(f: impl FnOnce(&App)) {
 
 fn close_view() -> bool {
     let Some(a) = APP.take() else { return false };
+    progress::clear();
     unsafe { let _ = a.controller.Close(); }
     true
 }
@@ -80,6 +90,11 @@ fn preferred() -> usize {
 
 impl App {
     fn open(&self, service: usize, attempt: usize) {
+        let target = self.playing.borrow().as_ref().map(|t| t.urls[service].clone());
+        if target.as_ref().is_some_and(String::is_empty) { return; }
+        progress::clear();
+        self.serial.set(self.serial.get().wrapping_add(1));
+        if attempt==0 {self.prepare_resume(service);}
         self.service.set(service);
         self.attempt.set(attempt);
         self.navigation.set(0);
@@ -88,9 +103,13 @@ impl App {
             let _ = self.view.SetIsMuted(true);
             let _ = self.view.Stop();
             let _ = self.controller.SetIsVisible(false);
-            if let Some(url) = SERVICES[service].address(attempt) {
+            let url = match target {
+                Some(link) => (attempt==0 && SERVICES[service].inside(&link)).then_some(link),
+                None => SERVICES[service].address(attempt),
+            };
+            if let Some(url) = url {
                 self.phase.set(Phase::Connecting);
-                SetTimer(self.window, TIMEOUT, 8000, None);
+                SetTimer(self.window, TIMEOUT, 15000, None);
                 if self.view.Navigate(&HSTRING::from(url)).is_err() { self.advance(); }
             } else {
                 self.phase.set(Phase::Unavailable);
@@ -106,7 +125,7 @@ impl App {
 
     fn advance(&self) {
         unsafe {
-            PostMessageW(self.window, NEXT, self.service.get(), self.attempt.get() as isize);
+            PostMessageW(self.window, NEXT, self.serial.get(),0);
         }
     }
 
@@ -116,6 +135,7 @@ impl App {
         self.phase.set(Phase::Ready);
         unsafe {
             KillTimer(self.window, TIMEOUT);
+            SetTimer(self.window,RECORD,1800,None);
             let _ = self.view.SetIsMuted(false);
             let _ = self.controller.SetIsVisible(true);
         }
@@ -135,8 +155,12 @@ impl App {
                 self.before_selection.set(Some(preferred()));
                 self.open((id - 101) as usize, 0);
             }
-            BACK if self.can_go_back() => unsafe { let _ = self.view.GoBack(); },
-            REFRESH if self.phase.get() == Phase::Ready => unsafe { let _ = self.view.Reload(); },
+            BACK => self.back_to_library(),
+            REFRESH if self.phase.get()==Phase::Ready => {
+                progress::clear();
+                self.prepare_resume(self.service.get());
+                if unsafe { self.view.Reload() }.is_err() { self.open(self.service.get(),0); }
+            }
             REFRESH | RETRY => self.open(self.service.get(), 0),
             _ => {}
         }
@@ -145,6 +169,9 @@ impl App {
 
 unsafe extern "system" fn procedure(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     unsafe {
+        if let Some(a) = app() {
+            if let Some(result)=ui::home::message(&a,msg,wp,lp) { return result; }
+        }
         match msg {
             WM_SIZE => with_app(ui::layout),
             WM_GETMINMAXINFO => {
@@ -161,9 +188,12 @@ unsafe extern "system" fn procedure(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -
             WM_TIMER if wp == TIMEOUT => with_app(|a| {
                 if a.phase.get() == Phase::Connecting { a.advance(); }
             }),
+            WM_TIMER if wp == RECORD => with_app(|a| {
+                if a.phase.get()==Phase::Ready { progress::poll(&a.view,a.navigation.get()); }
+            }),
             NEXT => with_app(|a| {
-                if a.phase.get() == Phase::Connecting && wp == a.service.get() && lp as usize == a.attempt.get() {
-                    a.open(wp, lp as usize + 1);
+                if a.phase.get() == Phase::Connecting && wp == a.serial.get() {
+                    a.open(a.service.get(),a.attempt.get()+1);
                 }
             }),
             WM_DESTROY => {
@@ -207,13 +237,18 @@ fn show(h: HWND) -> webview2_com::Result<()> {
         if IsWindow(h) == 0 { return Ok(()); }
         let controller = controller?;
         let view = controller.CoreWebView2()?.cast::<ICoreWebView2_8>()?;
+        progress::observe(&view)?;
         APP.set(Some(Rc::new(App {
+            home:RefCell::new(ui::home::Screen::new(h)), search:ui::search::Search::new(h)?,
+            playing:RefCell::new(None),
+            serial:Cell::new(0),
             window: h, controller, view, service: Cell::new(0), before_selection: Cell::new(None), attempt: Cell::new(0),
-            phase: Cell::new(Phase::Connecting), navigation: Cell::new(0), restore: Cell::new(None), bar: Cell::new(None),
+            phase: Cell::new(Phase::Library), navigation: Cell::new(0), restore: Cell::new(None), bar: Cell::new(None),
         })));
-        with_app(|a| a.open(preferred(), 0));
+        with_app(ui::layout);
         let mut msg = MSG::default();
         while winrust_common::msg::next(&mut msg) {
+            if ui::home::key(h,&msg) { continue; }
             if IsDialogMessageW(h, &msg) == 0 {
                 TranslateMessage(&msg);
                 DispatchMessageW(&msg);

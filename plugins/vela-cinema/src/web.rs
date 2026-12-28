@@ -33,20 +33,10 @@ impl App {
         service.name
     }
 
-    pub fn can_go_back(&self) -> bool {
-        if self.phase.get() != Phase::Ready { return false; }
-        unsafe {
-            let mut can = BOOL::default();
-            let mut uri = PWSTR::null();
-            self.view.CanGoBack(&mut can).is_ok() && can.as_bool() && self.view.Source(&mut uri).is_ok()
-                && SERVICES[self.service.get()].inside(&take_pwstr(uri))
-        }
-    }
-
     pub fn update_back(&self) {
         unsafe {
             windows_sys::Win32::UI::Input::KeyboardAndMouse::EnableWindow(
-                GetDlgItem(self.window, BACK), self.can_go_back().into());
+                GetDlgItem(self.window, BACK), (self.phase.get()!=Phase::Library).into());
         }
     }
 }
@@ -81,7 +71,8 @@ pub fn create(window: HWND) -> webview2_com::Result<ICoreWebView2Controller> {
     events(&view)?;
     AddScriptToExecuteOnDocumentCreatedCompletedHandler::wait_for_async_operation(
         Box::new(move |handler| unsafe {
-            view.AddScriptToExecuteOnDocumentCreated(&HSTRING::from(document_script()), &handler).map_err(Into::into)
+            let script = format!("{};\n{}",document_script(),include_str!("player.js"));
+            view.AddScriptToExecuteOnDocumentCreated(&HSTRING::from(script), &handler).map_err(Into::into)
         }),
         Box::new(|hr, _| hr),
     )?;
@@ -163,7 +154,9 @@ fn events(view: &ICoreWebView2) -> windows::core::Result<()> {
                 args.Uri(&mut uri)?;
                 let uri = take_pwstr(uri);
                 args.NavigationId(&mut id)?;
-                if !current().allows(&uri) {
+                if app().is_none_or(|a| a.phase.get()==Phase::Library) {
+                    if uri!="about:blank" { args.SetCancel(true)?; }
+                } else if !current().allows(&uri) || app().is_none_or(|a| !a.destination(&uri)) {
                     args.SetCancel(true)?;
                 } else {
                     with_app(|a| a.navigation.set(id));
@@ -178,9 +171,8 @@ fn events(view: &ICoreWebView2) -> windows::core::Result<()> {
                 if !app().is_some_and(|a| a.probing(id)) { return Ok(()); }
                 let check = w!("(() => {
                     const status = performance.getEntriesByType('navigation')[0]?.responseStatus;
-                    return status >= 200 && status < 300 && document.links.length > 4
-                        && /lordfilm|лордфильм|zetflix|зетфликс|zona|зона/i.test(document.title)
-                        && !!document.querySelector('input, img, picture');
+                    return status >= 200 && status < 300 &&
+                        !!document.querySelector('.page__player,.pmovie__player,.player-block,iframe[src],video,video-player,article h1,meta[property=\"og:title\"]');
                 })()");
                 view.ExecuteScript(check, &ExecuteScriptCompletedHandler::create(Box::new(move |hr, result| {
                     with_app(|a| a.checked(id, hr.is_ok() && result == "true"));
@@ -218,7 +210,7 @@ fn events(view: &ICoreWebView2) -> windows::core::Result<()> {
             if let Some(view) = view {
                 let mut full = BOOL::default();
                 view.ContainsFullScreenElement(&mut full)?;
-                with_app(|a| ui::fullscreen(a, full.as_bool()));
+                with_app(|a| if a.phase.get()==Phase::Ready { ui::fullscreen(a, full.as_bool()); });
             }
             Ok(())
         })), &mut token)?;

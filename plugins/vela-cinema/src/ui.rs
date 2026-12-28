@@ -6,6 +6,8 @@ use windows_sys::Win32::UI::Controls::*;
 mod buttons;
 mod draw;
 mod geometry;
+pub mod home;
+pub mod search;
 pub use buttons::button;
 pub use draw::with_device;
 use geometry::{Geometry, scale};
@@ -81,6 +83,14 @@ pub fn layout(a: &App) {
         GetClientRect(h, &mut r);
         let full = a.restore.get().is_some();
         let dpi = dpi(h);
+        if a.phase.get()==Phase::Library {
+            for id in [BACK,REFRESH,101,102,103,RETRY] { ShowWindow(GetDlgItem(h,id),SW_HIDE); }
+            home::place(a,r,dpi);
+            caption(h,t!("Каталог","Catalog"));
+            InvalidateRect(h,null_mut(),0);
+            return;
+        }
+        a.search.place(None,dpi);
         let g = Geometry::new(r.right, r.bottom, dpi);
         let top = if full { 0 } else { g.top };
         let place = |id, rect: RECT, show| {
@@ -97,10 +107,13 @@ pub fn layout(a: &App) {
             place(REFRESH, g.refresh, !full);
             for (n, rect) in g.tabs.into_iter().enumerate() {
                 place(101 + n as i32, rect, !full);
+                let enabled=a.playing.borrow().as_ref().is_none_or(|t|!t.urls[n].is_empty());
+                windows_sys::Win32::UI::Input::KeyboardAndMouse::EnableWindow(GetDlgItem(h,101+n as i32),enabled.into());
             }
         }
         place(RETRY, g.retry, a.phase.get() == Phase::Unavailable);
         let status = match a.phase.get() {
+            Phase::Library=>unreachable!(),
             Phase::Connecting => t!("Подключение…", "Connecting…"),
             Phase::Ready => a.active_host(),
             Phase::Unavailable => t!("Сервис недоступен", "Service unavailable"),
@@ -178,6 +191,11 @@ pub fn paint(h: HWND) {
         {
             let current = app();
             let app = current.as_deref();
+            if let Some(a)=app.filter(|a|a.phase.get()==Phase::Library) {
+                draw::paint(dc,r,dpi,|p| home::paint(a,p));
+                EndPaint(h,&ps);
+                return;
+            }
             let show_bar = app.is_some_and(|a| a.restore.get().is_none());
             let top = if show_bar { g.top } else { 0 };
             if ps.rcPaint.bottom > top {
