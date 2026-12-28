@@ -361,11 +361,20 @@ fn is_fullscreen_window(class: &str, style: WINDOW_STYLE, zoomed: bool, r: RECT,
 pub fn top_on(windows: &[Win], monitor: isize) -> Option<isize> {
     windows.iter().filter(|w| !w.minimized).find_map(|w| unsafe {
         let owner = hwnd(w.hwnd);
-        let form = GetLastActivePopup(owner);
-        if form != owner && !form.is_invalid() && class(owner) == "TApplication"
-            && class(form) == "TFormMain" && pid(form) == w.pid && IsWindowVisible(form).as_bool() && !IsIconic(form).as_bool() && !cloaked(form)
-        {
-            return (MonitorFromWindow(form, MONITOR_DEFAULTTONEAREST).0 as isize == monitor).then_some(id(form));
+        if class(owner) == "TApplication" {
+            // При открытом диалоге GetLastActivePopup указывает на него, а не на главную форму.
+            let mut after = None;
+            while let Ok(form) = FindWindowExW(None, after, w!("TFormMain"), None) {
+                after = Some(form);
+                if pid(form) == w.pid && GetWindow(form, GW_OWNER).ok() == Some(owner)
+                    && IsWindowVisible(form).as_bool() && !IsIconic(form).as_bool() && !cloaked(form)
+                {
+                    return (MonitorFromWindow(form, MONITOR_DEFAULTTONEAREST).0 as isize == monitor).then_some(id(form));
+                }
+            }
+            // Пустой владелец может числиться на соседнем экране даже при свёрнутой форме.
+            let mut r = RECT::default();
+            if GetWindowRect(owner, &mut r).is_err() || r.left >= r.right || r.top >= r.bottom { return None; }
         }
         (w.monitor == monitor).then_some(w.hwnd)
     })
@@ -579,19 +588,52 @@ mod tests {
     use super::*;
 
     #[test]
+    fn inactive_main_form_does_not_expose_either_dock() {
+        unsafe extern "system" fn proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+            unsafe { DefWindowProcW(h, msg, w, l) }
+        }
+        unsafe {
+            let module = windows::Win32::System::LibraryLoader::GetModuleHandleW(None).unwrap();
+            let make = |name, owner| {
+                let wc = WNDCLASSW { lpfnWndProc: Some(proc), hInstance: module.into(), lpszClassName: name, ..Default::default() };
+                assert_ne!(RegisterClassW(&wc), 0);
+                CreateWindowExW(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, name, None, WS_POPUP | WS_VISIBLE,
+                    0, 0, 0, 0, owner, None, Some(module.into()), None).unwrap()
+            };
+            let app = make(w!("TApplication"), None);
+            let form = make(w!("TFormMain"), Some(app));
+            let dialog = make(w!("TSetupDialog"), Some(app));
+            let screen = MonitorFromWindow(form, MONITOR_DEFAULTTONEAREST).0 as isize;
+            let win = Win { hwnd: id(app), title: String::new(), aumid: String::new(), exe: String::new(),
+                pid: pid(app), minimized: false, monitor: -1 };
+            let player = make(w!("TTestPlayer"), None);
+            let video = Win { hwnd: id(player), ..win.clone() };
+            let list = [win, video];
+            assert_eq!(GetLastActivePopup(app), dialog);
+            let selection = (top_on(&list, screen), top_on(&list, -1));
+            DestroyWindow(form).unwrap();
+            let without_form = top_on(&list, -1);
+            DestroyWindow(app).unwrap();
+            DestroyWindow(player).unwrap();
+            assert_eq!(selection, (Some(id(form)), Some(id(player))));
+            assert_eq!(without_form, Some(id(player)));
+        }
+    }
+
+    #[test]
     #[ignore = "Нужен развёрнутый БАЗИС-Мебельщик"]
     fn bazis_maximized_on_its_screen() {
         let wins = Lister::default().list();
         let app = wins.iter().find(|w| w.exe.to_lowercase().ends_with("\\bazis.exe")).expect("БАЗИС");
-        let form = unsafe { GetLastActivePopup(hwnd(app.hwnd)) };
-        assert_eq!(class(form), "TFormMain");
-        let screen = unsafe { MonitorFromWindow(form, MONITOR_DEFAULTTONEAREST).0 as isize };
-        assert!(maximized_on(id(form), screen));
         let only = std::slice::from_ref(app);
-        assert_eq!(top_on(only, screen), Some(id(form)));
-        assert!(maximized_on(top_on(only, screen).unwrap(), screen));
-        assert_eq!(top_on(only, 0), None);
-        eprintln!("БАЗИС поверх остальных окон на своём экране: {}", top_on(&wins, screen) == Some(id(form)));
+        let screens = crate::util::monitors();
+        let visible: Vec<_> = screens.iter().filter_map(|m| top_on(only, m.id).map(|h| (m.id, h))).collect();
+        assert_eq!(visible.len(), 1, "Нужно развернуть БАЗИС на одном мониторе");
+        let (screen, form) = visible[0];
+        assert_eq!(class(hwnd(form)), "TFormMain");
+        assert_eq!(root_owner(form), app.hwnd);
+        assert!(maximized_on(form, screen));
+        eprintln!("БАЗИС поверх остальных окон на своём экране: {}", top_on(&wins, screen) == Some(form));
     }
 
     #[test]
