@@ -36,6 +36,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 pub enum Tick {
     CheckRelease,
     WhatsNew,
+    MaxVisit,
     Cloud,
     Minute,
     Second,
@@ -155,6 +156,7 @@ pub struct App {
     pub shown: Shown,
     pub dirty: u32,
     timers: Vec<(Tick, Instant)>,
+    max_visit: Option<u32>,
     pub unsaved: Unsaved,
     lister: wins::Lister,
     walls: HashMap<isize, Rc<Bitmap>>,
@@ -272,6 +274,7 @@ impl App {
             shown: Shown::default(),
             dirty: topic::ALL,
             timers: vec![],
+            max_visit: None,
             unsaved: Unsaved::default(),
             lister: wins::Lister::default(),
             walls: HashMap::new(),
@@ -532,6 +535,12 @@ impl App {
 
     fn tick(&mut self, t: Tick) {
         match t {
+            Tick::MaxVisit => {
+                let snapshot = self.max_visit.take();
+                if wins::max_popup::main_active() && self.st.clear_max_snapshot(snapshot) {
+                    self.dirty |= topic::NOTES;
+                }
+            }
             Tick::Cloud => self.cloud(crate::transfer::sync::Action::Check),
             Tick::WhatsNew => {
                 if self.quiet() { return; }
@@ -960,7 +969,14 @@ impl App {
             }
             Msg::Tray(e) => self.tray(e),
             Msg::Windows(wins::Change::List) => self.after(Tick::Windows, 40),
-            Msg::Windows(wins::Change::Foreground) => self.tray_foreground(false),
+            Msg::Windows(wins::Change::Foreground) => {
+                self.tray_foreground(false);
+                self.cancel(Tick::MaxVisit);
+                self.max_visit = self.st.max_snapshot().filter(|_| wins::max_popup::main_active());
+                if self.max_visit.is_some() {
+                    self.after(Tick::MaxVisit, 3000);
+                }
+            }
             Msg::Windows(wins::Change::Moved) => self.after(Tick::Look, 60),
             Msg::Windows(wins::Change::Taskbar) => {
                 if !self.run.trial {

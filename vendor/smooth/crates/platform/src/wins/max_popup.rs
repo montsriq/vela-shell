@@ -1,4 +1,4 @@
-//! Только отдельный баннер MAX. Если окно не опознано, оставляем его приложению.
+//! Баннеры MAX и распознавание главного окна без чтения переписки.
 use super::*;
 use crate::image::{from_hbitmap, Pixels};
 use windows::Graphics::Imaging::{BitmapAlphaMode, BitmapPixelFormat, SoftwareBitmap};
@@ -9,6 +9,22 @@ use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_INPROC_SERVER};
 
 pub fn tool(name: &str) -> bool {
     name.starts_with("Qt6") && name.ends_with("QWindowToolSaveBits")
+}
+
+fn executable() -> Option<String> {
+    Some(format!(r"{}\MAX\max.exe", std::env::var("ProgramFiles").ok()?))
+}
+
+fn main_class(name: &str) -> bool {
+    name.starts_with("Qt6") && name.ends_with("QWindowIcon")
+}
+
+pub fn main_active() -> bool {
+    let h = hwnd(foreground());
+    if h.is_invalid() || !main_class(&class(h)) || !on_taskbar(h) || unsafe { IsIconic(h).as_bool() } {
+        return false;
+    }
+    process_path(pid(h)).zip(executable()).is_some_and(|(path, exe)| path.eq_ignore_ascii_case(&exe))
 }
 
 fn matches_popup(path: &str, expected: &str, name: &str, size: (i32, i32), style: u32) -> bool {
@@ -22,7 +38,7 @@ fn candidate(h: HWND) -> Option<(u32, i32, i32)> {
         GetWindowThreadProcessId(h, Some(&mut pid));
         if !IsWindowVisible(h).as_bool() || GetAncestor(h, GA_ROOT) != h || !title(id(h)).eq_ignore_ascii_case("MAX") { return None; }
         let path = process_path(pid)?;
-        let exe = format!(r"{}\MAX\max.exe", std::env::var("ProgramFiles").ok()?);
+        let exe = executable()?;
         let mut r = RECT::default();
         GetWindowRect(h, &mut r).ok()?;
         let (w, height) = (r.right - r.left, r.bottom - r.top);
@@ -195,6 +211,13 @@ mod tests {
             }
             panic!("No readable message");
         }
+    }
+
+    #[test]
+    fn only_the_main_max_window_counts_as_a_visit() {
+        assert!(main_class("Qt6121QWindowIcon"));
+        assert!(!main_class("Qt6121QWindowToolSaveBits"));
+        assert!(!main_class("Qt6121TrayIconMessageWindowClass"));
     }
 
     #[test]

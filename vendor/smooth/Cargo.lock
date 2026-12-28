@@ -439,7 +439,7 @@ checksum = "3a219298ac11a56ea9a6d2120044824d6f01aeb034955e7af7bc16858527deea"
 
 [[package]]
 name = "smooth-compose"
-version = "1.0.7"
+version = "1.0.8"
 dependencies = [
  "smooth-motion",
  "smooth-shapes",
@@ -450,7 +450,7 @@ dependencies = [
 
 [[package]]
 name = "smooth-core"
-version = "1.0.7"
+version = "1.0.8"
 dependencies = [
  "serde",
  "serde_json",
@@ -460,11 +460,11 @@ dependencies = [
 
 [[package]]
 name = "smooth-motion"
-version = "1.0.7"
+version = "1.0.8"
 
 [[package]]
 name = "smooth-platform"
-version = "1.0.7"
+version = "1.0.8"
 dependencies = [
  "smooth-core",
  "windows",
@@ -474,14 +474,14 @@ dependencies = [
 
 [[package]]
 name = "smooth-shapes"
-version = "1.0.7"
+version = "1.0.8"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "smooth-shell"
-version = "1.0.7"
+version = "1.0.8"
 dependencies = [
  "ed25519-dalek",
  "serde_json",

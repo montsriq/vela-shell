@@ -697,6 +697,17 @@ impl State {
         self.notes.retain(|n| n.aumid != MAX_LOCAL || { count += 1; count <= 20 });
         note
     }
+    // Локальные номера убывают. Новые сообщения во время просмотра оставляем на панели.
+    pub fn max_snapshot(&self) -> Option<u32> {
+        self.notes.iter().any(|n| n.aumid == MAX_LOCAL).then_some(self.next_local)
+    }
+    pub fn clear_max_snapshot(&mut self, snapshot: Option<u32>) -> bool {
+        let Some(last) = snapshot else { return false };
+        let ids: Vec<_> = self.notes.iter().filter(|n| n.aumid == MAX_LOCAL && n.id > last).map(|n| n.id).collect();
+        if ids.is_empty() { return false; }
+        self.dismiss_notes(&ids);
+        true
+    }
     pub fn replace_windows_notes(&mut self, mut notes: Vec<os::notify::Note>) {
         // Локальные карточки не входят в снимок Windows и не должны попасть в RemoveNotification.
         self.notes.retain(|n| n.aumid == MAX_LOCAL && !notes.iter().any(|other| other.id == n.id));
@@ -763,6 +774,30 @@ mod tests {
         assert!(st.pill(1) == idle);
         st.notice_display = None;
         assert!(st.pill(2) == idle);
+    }
+
+    #[test]
+    fn max_visit_only_clears_older_local_cards() {
+        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, polish: false, accent: None });
+        st.cfg.alerts.badges = true;
+        let old = st.add_max_note("MAX".into(), "1".into());
+        let mut other = old.clone();
+        other.id = 42;
+        other.aumid = "Windows.MAX".into();
+        st.replace_windows_notes(vec![other]);
+        let visit = st.max_snapshot();
+        let new = st.add_max_note("MAX".into(), "2".into());
+        st.toast = Some(Toast { note: new.clone(), until: Instant::now(), to: To::Sender });
+        assert!(st.clear_max_snapshot(visit));
+        assert!(!st.clear_max_snapshot(visit));
+        st.refresh_badges();
+        assert_eq!(st.badges[MAX_LOCAL], [new.id]);
+        assert_eq!(st.toast.as_ref().unwrap().note.id, new.id);
+        assert!(st.clear_max_snapshot(st.max_snapshot()));
+        st.refresh_badges();
+        assert!(!st.badges.contains_key(MAX_LOCAL));
+        assert!(st.toast.is_none());
+        assert_eq!(st.windows_ids(&[42]), [42]);
     }
 
     #[test]
