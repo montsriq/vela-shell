@@ -31,6 +31,7 @@ const fn tool(key: &'static str, en: &'static str, ru: &'static str, glyph: char
 pub const FILES: Tool = tool("files", "File Explorer", "Проводник", g::FOLDER, "rust-explorer.exe");
 pub const TASKS: Tool = tool("tasks", "Task Manager", "Диспетчер задач", g::SPEED, "Task manager.exe");
 pub const SETTINGS: Tool = tool("settings", "System settings", "Параметры системы", g::SETTINGS, "rust-settings.exe");
+pub const CINEMA: Tool = tool("cinema", "Cinema", "Кино", g::MOVIES, "vela-cinema.exe");
 pub const ALL: &[Tool] = &[
     FILES,
     TASKS,
@@ -39,6 +40,7 @@ pub const ALL: &[Tool] = &[
     tool("notepad", "Notepad", "Блокнот", g::TEXT, ""),
     tool("calc", "Calculator", "Калькулятор", g::CALC, ""),
     tool("player", "Media player", "Медиаплеер", g::PLAY, ""),
+    CINEMA,
     tool("events", "Event Viewer", "Просмотр событий", g::FILE, ""),
     tool("devices", "Device Manager", "Диспетчер устройств", g::SCREEN, ""),
     tool("disks", "Disk Management", "Управление дисками", g::DISK, ""),
@@ -127,6 +129,15 @@ pub fn file_manager_name(cfg: &Tools, inventory: &Inventory) -> &'static str {
         Some(Provider::Arke) => "Arke",
         _ => FILES.name(),
     }
+}
+
+pub fn cinema_slot(st: &crate::state::State, tasks: &[smooth_core::tasks::Task]) -> Option<Tool> {
+    let tool = st.cinema()?;
+    let matches = |path: &str| path.rsplit(['\\', '/']).next().is_some_and(|name| name.eq_ignore_ascii_case(tool.exe));
+    // У ярлыка вместо пути может быть собственный идентификатор.
+    let on_bar = tasks.iter().any(|t| matches(&t.id))
+        || st.wins.iter().any(|w| matches(&w.exe) && tasks.iter().any(|t| t.windows.contains(&w.hwnd)));
+    (!on_bar).then_some(tool)
 }
 
 #[cfg(test)]

@@ -20,6 +20,7 @@ use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
 /// Everything that arrives from other threads.
 pub enum Msg {
     Transfer(crate::transfer::Outcome),
+    Cloud(crate::transfer::sync::Action, crate::transfer::sync::Outcome),
     Background(crate::background::Result),
     Key(os::keys::Key),
     Track(Option<os::media::Track>),

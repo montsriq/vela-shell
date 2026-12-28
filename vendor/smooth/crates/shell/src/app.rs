@@ -35,6 +35,8 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tick {
     CheckRelease,
+    WhatsNew,
+    Cloud,
     Minute,
     Second,
     Stats,
@@ -131,6 +133,7 @@ pub struct Services {
 /// How it was started.
 #[derive(Clone, Copy, Default)]
 pub struct Run {
+    pub updated: bool,
     /// Beside the Windows taskbar: no keys taken, nothing hidden.
     pub trial: bool,
     /// Never take the keyboard; for automatic checks.
@@ -236,6 +239,7 @@ impl App {
         gfx.shared.set_family(&cfg.look.font);
         let mut st = State::new(cfg, look);
         st.has_backup = crate::transfer::backup_exists();
+        st.cloud = crate::transfer::sync::State::load();
         st.notes_denied = true;
         st.user = util::user_name();
         st.todos = store::load(&file("todos.json"));
@@ -327,7 +331,9 @@ impl App {
             a.at(t, now);
         }
         a.arrived();
+        if run.updated { a.after(Tick::WhatsNew, 2500); }
         if !run.trial && !run.hands_off { a.after(Tick::CheckRelease, 30_000); }
+        if a.st.cloud.connected { a.after(Tick::Cloud, 1500); }
         if !a.st.cfg.general.welcomed && !run.hands_off {
             a.open(What::Welcome(0), None, None);
         }
@@ -526,6 +532,20 @@ impl App {
 
     fn tick(&mut self, t: Tick) {
         match t {
+            Tick::Cloud => self.cloud(crate::transfer::sync::Action::Check),
+            Tick::WhatsNew => {
+                if self.quiet() { return; }
+                if !self.visible || self.game || !self.screens.iter().any(|s| s.banners_here)
+                    || self.st.toast.is_some() || !self.st.banners.is_empty() {
+                    self.after(Tick::WhatsNew, 5000);
+                    return;
+                }
+                let toast = crate::updates::notice(self.st.cfg.alerts.seconds);
+                crate::uia::announce(self, &format!("{}. {}", toast.note.title, toast.note.body));
+                let island = self.st.top_card.is_none() && self.screens.iter().any(Overlay::shows_top);
+                crate::updates::present(&mut self.st, toast, island);
+                self.dirty |= topic::NOTES;
+            }
             Tick::CheckRelease => {
                 if self.st.cfg.general.updates && !self.game {
                     util::thread("release", || {
@@ -871,6 +891,7 @@ impl App {
         let st = &mut self.st;
         match m {
             Msg::Transfer(result) => self.finish_transfer(result),
+            Msg::Cloud(action, result) => self.finish_cloud(action, result),
             Msg::Background(result) => self.finish_background(result),
             Msg::Key(k) => self.key(k),
             Msg::Players(players) => {
@@ -1946,6 +1967,7 @@ impl App {
         }
         self.unsaved.config = true;
         self.after(Tick::Save, 400);
+        if self.st.cloud.connected { self.after(Tick::Cloud, 3000); }
         if (was.bar.show_vpn, was.bar.show_proxy) != (now.bar.show_vpn, now.bar.show_proxy) {
             let _ = self.to.net.send(net::Cmd::Indicators(now.bar.show_vpn, now.bar.show_proxy));
         }

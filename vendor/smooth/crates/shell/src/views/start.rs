@@ -83,6 +83,10 @@ pub fn draw(ui: &mut Ui) {
         let b = foot.cut_right(40.0);
         ui.icon_button(b.center(36.0, 36.0), gl, l, act).tip = Some(l.into());
     }
+    if let Some(tool) = st.cinema() {
+        let b = foot.cut_right(40.0);
+        ui.icon_button(b.center(36.0, 36.0), tool.glyph, tool.name(), Act::Tool(tool)).tip = Some(tool.name().into());
+    }
 }
 fn recent(st: &State) -> usize {
     if st.cfg.search.recent {

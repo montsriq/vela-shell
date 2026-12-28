@@ -8,7 +8,7 @@ $env:CARGO_PROFILE_FAST_STRIP='true'
 $env:CARGO_PROFILE_FAST_INCREMENTAL='false'
 $shell='vendor/smooth/Cargo.toml'
 $build='vendor/smooth/target/fast/VelaShell.exe'
-$tools='rust-explorer','rtaskmgr-win32','rs-du','rust-settings','photoview','wintools'
+$tools='rust-explorer','rtaskmgr-win32','rs-du','rust-settings','photoview','wintools','vela-cinema'
 $packages=foreach($tool in $tools){'-p';$tool}
 cargo build --locked --release --target-dir target @packages -p winrust-sign --features rtaskmgr-win32/standalone
 if($LASTEXITCODE){throw 'Tools build failed'}
@@ -31,7 +31,10 @@ $licenses=foreach($pkg in $all | Sort-Object id -Unique){
     if(!$pkg.source -and $pkg.name -notin 'smooth-compose','smooth-motion','smooth-shapes'){continue}
     "===== $($pkg.name) $($pkg.version) | $($pkg.license) | $($pkg.repository) ====="
     $files=@(Get-ChildItem -LiteralPath (Split-Path $pkg.manifest_path) -File | Where-Object Name -Match '^(LICEN[CS]E|COPYING|NOTICE|COPYRIGHT|UNLICENSE)')
-    if(!$files){$files=Get-Item "packaging/$($pkg.name)-LICENSE-MIT"}
+    if(!$files){
+        $name=if($pkg.name -in 'webview2-com-sys','webview2-com-macros'){'webview2-com'}else{$pkg.name}
+        $files=Get-Item "packaging/$name-LICENSE-MIT"
+    }
     foreach($f in $files){$f.Name;Get-Content -LiteralPath $f.FullName -Raw}
 }
 Set-Content -Path target/ThirdParty.txt -Value $licenses -Encoding utf8

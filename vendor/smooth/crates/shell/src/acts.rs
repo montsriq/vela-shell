@@ -50,6 +50,15 @@ impl App {
             // It must not take the keyboard from whatever the screenshot is for.
             Act::Open(What::Shot) => self.open_soft(What::Shot, at.monitor, at.from),
             Act::Open(w) => {
+                if w == What::Update && self.st.update.newer().is_none() {
+                    self.cancel(Tick::WhatsNew);
+                    self.st.update.release = Some(crate::updates::installed());
+                    if self.st.toast.as_ref().is_some_and(|t| t.to == To::Update) {
+                        self.st.toast = None;
+                    }
+                    self.st.banners.retain(|t| t.to != To::Update);
+                    self.dirty |= topic::NOTES | topic::UPDATE;
+                }
                 let from = matches!(w, What::Windows(_)).then_some(at.from);
                 self.open(w, Some(at.monitor), from)
             }
@@ -238,7 +247,9 @@ impl App {
                 self.st.banners.remove(i);
                 self.dirty |= topic::NOTES;
                 if open {
-                    if let Some(link) = item.note.link.clone() {
+                    if item.to == To::Update {
+                        self.act(Act::Open(What::Update), at);
+                    } else if let Some(link) = item.note.link.clone() {
                         self.act(Act::Url(link), at);
                     } else if !item.note.aumid.is_empty() {
                         self.show(&self.st.sender(&item.note));
@@ -417,6 +428,7 @@ impl App {
                 crate::pick::colour(&self.link);
             }
             Act::Transfer(action) => self.transfer(action),
+            Act::Cloud(action) => self.cloud(action),
             Act::Parts(parts) => {
                 self.st.parts = parts;
                 self.dirty |= topic::VIEW;

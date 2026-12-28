@@ -1,5 +1,6 @@
 [workspace]
 resolver = "2"
+exclude = ["vendor/smooth"]
 members = [
     "common",
     "plugins/rtaskmgr-win32",
@@ -7,6 +8,7 @@ members = [
     "plugins/rust-explorer",
     "plugins/rust-explorer/picker",
     "plugins/photoview",
+    "plugins/vela-cinema",
     "plugins/rust-settings",
     "plugins/wintools",
     "tools/winrust-sign",

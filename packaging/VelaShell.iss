@@ -37,8 +37,10 @@ Name: "en"; MessagesFile: "compiler:Default.isl"
 Name: "ru"; MessagesFile: "compiler:Languages\Russian.isl"
 
 [CustomMessages]
-en.Login=Start Vela Shell when I sign in
-ru.Login=Запускать Vela Shell при входе в Windows
+en.Login=Start Vela Shell at sign-in using Task Scheduler
+ru.Login=Запускать Vela Shell при входе через планировщик задач
+en.LoginError=Could not configure Vela Shell in Task Scheduler.
+ru.LoginError=Не удалось настроить запуск Vela Shell в планировщике задач.
 en.Preview=Preview
 ru.Preview=Предпросмотр
 en.Wallpaper=Live wallpaper – Wavy Grass
@@ -64,6 +66,7 @@ Source: "{#Tools}\rs-du.exe"; DestDir: "{app}\tools"; Flags: ignoreversion
 Source: "{#Tools}\rust-settings.exe"; DestDir: "{app}\tools"; Flags: ignoreversion
 Source: "{#Tools}\photoview.exe"; DestDir: "{app}\tools"; Flags: ignoreversion
 Source: "{#Tools}\wintools.exe"; DestDir: "{app}\tools"; Flags: ignoreversion
+Source: "{#Tools}\vela-cinema.exe"; DestDir: "{app}\tools"; Flags: ignoreversion
 Source: "..\custom\codex-status\codex-status.cjs"; DestDir: "{app}\codex"; Flags: ignoreversion
 Source: "..\custom\codex-status\codex-status.cmd"; DestDir: "{app}\codex"; Flags: ignoreversion
 Source: "..\custom\codex-status\install-hooks.cjs"; DestDir: "{app}\codex"; Flags: ignoreversion
@@ -82,16 +85,23 @@ Name: "{group}\{cm:Preview}"; Filename: "{app}\VelaShell.exe"; Parameters: "--pr
 Name: "{group}\{cm:Wallpaper}"; Filename: "{app}\Wallpapers\wavy_grass_clock_v2"
 Name: "{group}\{cm:Quit}"; Filename: "{app}\VelaShell.exe"; Parameters: "--quit"
 Name: "{userdesktop}\Vela Shell"; Filename: "{app}\VelaShell.exe"; Parameters: "--shell"; Tasks: desktopicon
-Name: "{userstartup}\Vela Shell"; Filename: "{app}\VelaShell.exe"; Parameters: "--shell"; Tasks: login
 
 [Run]
 Filename: "{app}\Wallpapers\wavy_grass_clock_v2"; Description: "{cm:OpenWallpaper}"; Flags: shellexec nowait postinstall unchecked skipifsilent
 Filename: "{app}\VelaShell.exe"; Parameters: "--shell"; Description: "{cm:LaunchProgram,Vela Shell}"; Flags: nowait postinstall skipifsilent; Check: CanStart
-Filename: "{app}\VelaShell.exe"; Parameters: "--shell"; Flags: nowait skipifnotsilent; Check: RestartAfterUpdate
+Filename: "{app}\VelaShell.exe"; Parameters: "--shell --updated={#Version}"; Flags: nowait skipifnotsilent; Check: RestartAfterUpdate
 
 [Code]
+#include "Login.iss"
+
 var
   RestartShell: Boolean;
+  LoginFailed: Boolean;
+
+function GetCustomSetupExitCode: Integer;
+begin
+  if LoginFailed then Result := 10 else Result := 0;
+end;
 
 function Updating: Boolean;
 begin
@@ -143,6 +153,17 @@ begin
   if not Result then SuppressibleMsgBox(CustomMessage('Busy'), mbError, MB_OK, IDOK);
 end;
 
+procedure CurUninstallStepChanged(Step: TUninstallStep);
+begin
+  if Step <> usUninstall then exit;
+  try
+    ConfigureLogin(LoginName, ExpandConstant('{app}\VelaShell.exe'), LoginLink, False, False);
+  except
+    Log(CustomMessage('LoginError') + ' ' + GetExceptionMessage);
+    SuppressibleMsgBox(CustomMessage('LoginError'), mbError, MB_OK, IDOK);
+  end;
+end;
+
 function LaunchCompanion(Path: String): Integer;
 begin
   if SameText(ExtractFileExt(Path), '.msi') then begin
@@ -156,7 +177,20 @@ end;
 
 [Code]
 procedure InitializeWizard;
+var
+  Task: Variant;
 begin
+  if not WizardSilent then begin
+    try
+      Task := FindLogin(LoginFolder, LoginName, AddBackslash(WizardDirValue) + 'VelaShell.exe');
+      if not VarIsNull(Task) then begin
+        if Task.Enabled then WizardSelectTasks('login')
+        else WizardSelectTasks('!login');
+      end;
+    except
+      Log(GetExceptionMessage);
+    end;
+  end;
   if not WizardSilent and not Updating then InitCompanions;
 end;
 
@@ -165,6 +199,14 @@ var
   I: Integer;
 begin
   if Step <> ssPostInstall then exit;
-  for I := 0 to 2 do
+  try
+    ConfigureLogin(LoginName, ExpandConstant('{app}\VelaShell.exe'), LoginLink,
+      WizardIsTaskSelected('login'), Updating);
+  except
+    LoginFailed := True;
+    Log(CustomMessage('LoginError') + ' ' + GetExceptionMessage);
+    SuppressibleMsgBox(CustomMessage('LoginError'), mbError, MB_OK, IDOK);
+  end;
+  for I := 0 to GetArrayLength(Names) - 1 do
     if Selected(I, WizardSilent, Updating) then FetchCompanion(I);
 end;

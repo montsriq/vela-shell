@@ -31,8 +31,11 @@ var
   I: Integer;
 begin
   InitCompanions;
-  if Extras.CheckListBox.Items.Count <> 3 then RaiseException('Expected three choices');
-  for I := 0 to 2 do begin
+  GeekDir := ExpandConstant('{tmp}\test-geek');
+  GeekLink := ExpandConstant('{tmp}\test-geek.lnk');
+  if Extras.CheckListBox.Items.Count <> 5 then RaiseException('Expected five choices');
+  if (Names[3] <> 'Roomy') or (Names[4] <> 'Geek Uninstaller') then RaiseException('Missing apps');
+  for I := 0 to GetArrayLength(Names) - 1 do begin
     if Extras.Values[I] then RaiseException('Opt-in required');
     Extras.Values[I] := True;
     if Selected(I, True, False) or Selected(I, False, True) then
@@ -49,10 +52,18 @@ var
   I: Integer;
 begin
   if (Step <> ssPostInstall) or (ExpandConstant('{param:FETCH|0}') <> '1') then exit;
-  for I := 0 to 2 do FetchCompanion(I);
-  if Launched <> 3 then RaiseException('Expected three verified downloads');
+  for I := 0 to GetArrayLength(Names) - 1 do FetchCompanion(I);
+  if Launched <> 4 then RaiseException('Expected four installers and no launch for Geek');
+  if not FileExists(GeekLink) or not SameText(GetSHA256OfFile(GeekDir + '\geek.exe'),
+    '0072b563000d8a0c58f3ed21911fecd1244f357a04c3bd7ff4a83115f98ae807') then
+    RaiseException('Bad portable application or missing shortcut');
   // Неверная сумма должна исключить запуск даже для уже загруженного файла.
   Hashes[0] := Hashes[1];
   FetchCompanion(0);
-  if Launched <> 3 then RaiseException('Bad hash accepted');
+  if Launched <> 4 then RaiseException('Bad hash accepted');
+  GeekDir := ExpandConstant('{tmp}\invalid-geek');
+  GeekLink := ExpandConstant('{tmp}\invalid-geek.lnk');
+  Hashes[4] := Hashes[1];
+  FetchCompanion(4);
+  if FileExists(GeekLink) or DirExists(GeekDir) then RaiseException('Unverified Geek extracted');
 end;

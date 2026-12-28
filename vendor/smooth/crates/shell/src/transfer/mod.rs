@@ -14,6 +14,8 @@ use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
 use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 mod parts;
+mod google;
+pub mod sync;
 pub use parts::Parts;
 
 #[derive(Clone, Copy, PartialEq)]

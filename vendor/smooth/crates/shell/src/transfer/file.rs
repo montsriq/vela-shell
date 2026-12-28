@@ -7,7 +7,7 @@ use std::io::{self, Read, Write};
 use std::path::Path;
 
 pub const BACKUP: &str = "before-import.vela";
-const LIMIT: usize = 1024 * 1024;
+pub(super) const LIMIT: usize = 1024 * 1024;
 const HEADER: &[u8] = b"Vela Shell settings v1\n";
 const PARTIAL: &[u8] = b"Vela Shell settings v2\n";
 const HOME: &str = "%USERPROFILE%";
@@ -16,7 +16,7 @@ fn invalid() -> io::Error {
     io::ErrorKind::InvalidData.into()
 }
 
-fn home() -> String {
+pub(super) fn home() -> String {
     std::env::var("USERPROFILE").unwrap_or_default()
 }
 
@@ -47,8 +47,7 @@ fn portable(c: &mut Config, from: &str, to: &str) -> io::Result<()> {
     Ok(())
 }
 
-#[cfg(test)]
-fn encode(cfg: &Config, user: &str) -> io::Result<Vec<u8>> {
+pub(super) fn encode(cfg: &Config, user: &str) -> io::Result<Vec<u8>> {
     encode_parts(cfg, user, Parts::default())
 }
 
@@ -67,8 +66,7 @@ fn encode_parts(cfg: &Config, user: &str, parts: Parts) -> io::Result<Vec<u8>> {
     Ok(bytes)
 }
 
-#[cfg(test)]
-fn decode(data: &[u8], local: &Config, user: &str) -> io::Result<Config> {
+pub(super) fn decode(data: &[u8], local: &Config, user: &str) -> io::Result<Config> {
     Ok(decode_parts(data, local, user, Parts::default())?.0)
 }
 

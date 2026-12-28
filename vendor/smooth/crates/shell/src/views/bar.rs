@@ -112,6 +112,7 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
                 (
                     format!("{}: {}. {}", t.note.app, t.note.title, t.note.body),
                     match &t.to {
+                        To::Update => Act::Open(What::Update),
                         To::Sender => Act::NoteOpen(t.note.id),
                         To::Thread(id) => Act::Agent(id.clone()),
                     },
@@ -480,6 +481,12 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
     });
     let tasks = st.tasks_on(ctx.monitor);
     let n = tasks.len().min(ctx.apps);
+    if let Some(tool) = crate::tools::cinema_slot(st, &tasks[..n]) {
+        f.add(SLOT, |ui, r| {
+            ui.p.icon(tool.glyph, r, icon, c.accent);
+            ui.spot(r.center(36.0, 32.0), tool.name(), 11.0, Act::Tool(tool)).tip = Some(tool.name().into());
+        });
+    }
     for t in &tasks[..n] {
         f.add(SLOT, |ui, r| {
             let name = st.app_name(&t.id);

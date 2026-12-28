@@ -22,11 +22,18 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
     // Keep the user's position in the order even when all favourite apps are closed.
     items.retain(|i| i.kind != Island::Tray || i.w > 0.0);
     // The apps take what the others leave.
-    let n = st.tasks_on(ctx.monitor).len();
+    let tasks = st.tasks_on(ctx.monitor);
+    let n = tasks.len();
     loop {
         let others: f32 = items.iter().filter(|i| i.kind != Island::Apps).map(|i| i.w + GAP).sum();
-        let (least, room) = (10.0 + bar::SLOT, ctx.w - MARGIN * 2.0 - others);
+        let room = ctx.w - MARGIN * 2.0 - others;
+        let mut least = 10.0 + bar::SLOT;
         ctx.apps = fit_apps(n, bar::SLOT, least, room);
+        // Резервируем кнопку, только если сама задача не помещается на панели.
+        if crate::tools::cinema_slot(st, &tasks[..ctx.apps]).is_some() {
+            least += bar::SLOT;
+            ctx.apps = fit_apps(n, bar::SLOT, least, room);
+        }
         if ctx.apps >= n.min(4) && room >= least {
             break;
         }
@@ -186,6 +193,56 @@ mod tests {
             assert_eq!(r.bottom(), ctx.h - MARGIN - bar::PILL_H - 10.0);
         }
     }
+    #[test]
+    fn cinema_reserves_a_single_slot_only_when_available() {
+        let sh = shared();
+        let (ctx, mut st) = screen(1920.0, 900.0);
+        let width = |st: &State| bar::size(st, &sh, ctx, Island::Apps).0;
+        let base = width(&st);
+        st.tools.available.insert("cinema");
+        assert_eq!(width(&st), base + bar::SLOT);
+        st.cfg.tools.disabled.insert("cinema".into());
+        assert_eq!(width(&st), base);
+    }
+
+    #[test]
+    fn cinema_uses_the_running_task_only_on_monitors_that_show_it() {
+        let sh = shared();
+        let (mut ctx, mut st) = screen(1920.0, 900.0);
+        ctx.apps = 8;
+        st.cfg.bar.apps_on = smooth_core::config::AppsOn::Own;
+        st.cfg.bar.all_screens = true;
+        st.tools.available.insert("cinema");
+        let width = bar::size(&st, &sh, ctx, Island::Apps).0;
+        let exe = r"C:\Vela Shell\tools\Vela-Cinema.exe";
+        st.wins.push(smooth_platform::wins::Win { hwnd: 3, title: "Кино".into(), aumid: String::new(), exe: exe.into(), pid: 3, minimized: false, monitor: 1 });
+        st.tasks.push(smooth_core::tasks::Task { id: "shortcut".into(), windows: vec![3], pinned: false });
+        for monitor in [1, 2] {
+            ctx.monitor = monitor;
+            assert_eq!(bar::size(&st, &sh, ctx, Island::Apps).0, width);
+        }
+        st.cfg.bar.all_screens = false;
+        st.wins.clear();
+        st.tasks[0] = smooth_core::tasks::Task { id: exe.into(), windows: vec![], pinned: true };
+        assert_eq!(bar::size(&st, &sh, ctx, Island::Apps).0, width);
+    }
+
+    #[test]
+    fn cinema_stays_visible_when_its_task_overflows() {
+        let sh = shared();
+        let room = 10.0 + 5.0 * bar::SLOT;
+        let (mut ctx, mut st) = screen(room + 2.0 * MARGIN, 900.0);
+        st.cfg.bar.order = vec![Island::Apps];
+        st.tools.available.insert("cinema");
+        st.tasks = ["a", "b", "c", "d", "e", "vela-cinema.exe"].iter()
+            .map(|id| smooth_core::tasks::Task { id: (*id).into(), ..Default::default() }).collect();
+        let width = islands(&st, &sh, &mut ctx, None)[0].1.w;
+        assert_eq!((ctx.apps, width), (2, room));
+        st.tasks.swap(2, 5);
+        let width = islands(&st, &sh, &mut ctx, None)[0].1.w;
+        assert_eq!((ctx.apps, width), (3, room));
+    }
+
     #[test]
     fn a_full_bar_gives_up_widgets_before_apps() {
         let sh = shared();

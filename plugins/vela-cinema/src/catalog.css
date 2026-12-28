@@ -1,0 +1,182 @@
+/* Только знакомый шаблон каталога. Разметку плеера и размеры слайдов задаёт сайт. */
+html[data-vela] body:has(.wrapper__container--main #top-carou) {
+    background: var(--vela-bg) !important;
+    color: var(--vela-text) !important;
+    font-family: var(--vela-font) !important;
+    scrollbar-color: var(--vela-line) var(--vela-bg);
+}
+html[data-vela] .wrapper--all:has(#top-carou) :is(.wrapper__container--main, .content, .cols, .carou, .sect) {
+    background: var(--vela-bg) !important;
+    color: var(--vela-text) !important;
+    box-shadow: none !important;
+}
+/* У LordFilm карусель есть и под карточкой. Фон описания и его градиент должны совпадать. */
+html[data-vela="lord"] .wrapper__container--main:has(#top-carou) :is(.page__bg, .speedbar) {
+    --bg: var(--vela-bg);
+    --bg-darker-1: var(--vela-panel);
+    --tt: var(--vela-text);
+    --tt-fade: var(--vela-dim);
+    --bdc: var(--vela-line);
+    --blue: var(--vela-accent);
+}
+html[data-vela="lord"] .wrapper__container--main:has(#top-carou) .page__main .full-text {
+    color: var(--vela-text) !important;
+}
+html[data-vela="lord"] .wrapper__container--main:has(#top-carou) .page__main :is(.page__poster, .show-text) {
+    border-radius: 12px;
+    box-shadow: 0 0 0 1px var(--vela-line);
+}
+html[data-vela] .wrapper__container--main > .header:has(.search-block__input) {
+    background: var(--vela-bg) !important;
+    color: var(--vela-text) !important;
+    padding-block: 12px !important;
+    min-height: 0 !important;
+    height: auto !important;
+    box-shadow: inset 0 -1px var(--vela-line) !important;
+}
+html[data-vela] .wrapper__container--main .header :is(.header__logo, .logo__title, .header__menu > li > a, .header__btn-login span) {
+    color: var(--vela-text) !important;
+}
+html[data-vela] .wrapper__container--main .header .logo__subtitle {
+    color: var(--vela-dim) !important;
+}
+html[data-vela="zet"] .wrapper__container--main .header .logo__subtitle {
+    display: none !important;
+}
+html[data-vela="zet"] .wrapper__container--main .header .logo {
+    padding-left: 46px !important;
+    margin-block: 0 !important;
+}
+html[data-vela="zet"] .wrapper__container--main .header .logo::before {
+    width: 36px !important;
+    margin-top: 0 !important;
+    display: block !important;
+}
+html[data-vela="zet"] .wrapper__container--main .header .logo__title {
+    font-size: 18px !important;
+}
+@media (min-width: 800px) {
+    html[data-vela="zet"] .wrapper__container--main .header__search {
+        order: 0 !important;
+        flex: 1 1 0 !important;
+        min-width: 0 !important;
+    }
+}
+html[data-vela] .wrapper__container--main .header :is(.header__btn-login, .header__btn-menu, .header__theme-select) {
+    background: var(--vela-panel) !important;
+    color: var(--vela-text) !important;
+    height: 40px !important;
+    min-width: 40px;
+    border-radius: 12px !important;
+    text-transform: none !important;
+    box-shadow: none !important;
+}
+html[data-vela] .wrapper__container--main .header .header__theme-select {
+    font-size: 18px !important;
+}
+html[data-vela] .wrapper__container--main .header .search-block__input {
+    background: var(--vela-panel) !important;
+    color: var(--vela-text) !important;
+    height: 40px !important;
+    border: 1px solid var(--vela-line) !important;
+    border-radius: 12px !important;
+    padding-inline: 16px 44px !important;
+    box-shadow: none !important;
+    font: 14px var(--vela-font) !important;
+}
+html[data-vela] .wrapper__container--main .header .search-block__input::placeholder {
+    color: var(--vela-dim) !important;
+    opacity: 1 !important;
+}
+html[data-vela] .wrapper__container--main .header .search-block__btn {
+    color: var(--vela-text) !important;
+    height: 40px !important;
+}
+html[data-vela] .wrapper__container--main:has(#top-carou) .carou {
+    padding-block: 20px !important;
+    margin-block: 0 !important;
+}
+html[data-vela] .wrapper__container--main:has(#top-carou) :is(.carou__caption, .sect__title:not(.btn), .sb__menu-caption) {
+    color: var(--vela-text) !important;
+    text-align: left !important;
+    text-transform: none !important;
+    letter-spacing: normal !important;
+    font: 600 18px/1.35 var(--vela-font) !important;
+}
+html[data-vela] .wrapper__container--main:has(#top-carou) .carou__caption {
+    margin-bottom: 16px !important;
+    padding-inline: 0 84px !important;
+}
+html[data-vela] .wrapper__container--main:has(#top-carou) .owl-nav button {
+    color: var(--vela-text) !important;
+}
+html[data-vela] .wrapper__container--main #top-carou .owl-nav {
+    left: auto !important;
+    right: 0 !important;
+    top: -46px !important;
+    margin: 0 !important;
+    gap: 4px !important;
+}
+html[data-vela] .wrapper__container--main #top-carou .owl-nav button {
+    position: static !important;
+    margin: 0 !important;
+    height: 36px !important;
+    width: 36px !important;
+    font-size: 18px !important;
+    border-radius: 12px !important;
+    opacity: 1 !important;
+}
+html[data-vela] .wrapper__container--main #top-carou .owl-nav button:hover {
+    background: var(--vela-panel) !important;
+}
+html[data-vela] .wrapper__container--main:has(#top-carou) :is(.sect__tabs button, .sect__title.btn, .sect__link, .sb__menu > li > a) {
+    color: var(--vela-text) !important;
+    background: transparent !important;
+    border-color: var(--vela-line) !important;
+    text-transform: none !important;
+    font-family: var(--vela-font) !important;
+}
+html[data-vela] .wrapper__container--main:has(#top-carou) :is(.sect__tabs button.is-active, .sect__title.btn) {
+    background: var(--vela-panel) !important;
+    border-radius: 12px !important;
+}
+html[data-vela] .wrapper__container--main:has(#top-carou) .grid-items__item :is(.item__img, .item__desc) {
+    border-radius: 12px !important;
+}
+html[data-vela] .wrapper__container--main:has(#top-carou) .grid-items__item .item__img {
+    overflow: hidden;
+}
+html[data-vela] .wrapper__container--main:has(#top-carou) .grid-items__item :is(.item__title, .item-poster__title) {
+    font: 600 15px/1.35 var(--vela-font) !important;
+}
+html[data-vela] .wrapper__container--main:has(#top-carou) .item-poster__title {
+    color: var(--vela-text) !important;
+    text-align: left !important;
+}
+html[data-vela] .wrapper__container--main:has(#top-carou) .item__label {
+    color: var(--vela-text) !important;
+    background: color-mix(in srgb, var(--vela-bg) 92%, transparent) !important;
+    padding: 4px 8px !important;
+    border-radius: 8px !important;
+    font: 600 12px/1.3 var(--vela-font) !important;
+}
+@media (hover: hover) {
+    html[data-vela] .wrapper__container--main .header :is(.header__btn-login, .header__btn-menu, .header__theme-select):hover {
+        background: var(--vela-hover) !important;
+    }
+    html[data-vela] .wrapper__container--main:has(#top-carou) :is(.sect__tabs button:hover, .sect__title.btn:hover, .sect__link:hover, .sb__menu > li > a:hover) {
+        background: var(--vela-hover) !important;
+    }
+    html[data-vela] .wrapper__container--main:has(#top-carou) .grid-items__item:hover .item__img {
+        outline: 2px solid var(--vela-accent) !important;
+        outline-offset: -2px;
+    }
+}
+html[data-vela] .wrapper__container--main:has(#top-carou) .grid-items__item:focus-within .item__img {
+    outline: 2px solid var(--vela-accent) !important;
+    outline-offset: -2px;
+}
+html[data-vela] .wrapper__container--main :is(.header, .sect__header, .carou, .sb__menu) :is(input, button, a):focus-visible {
+    outline: 2px solid var(--vela-accent) !important;
+    outline-offset: 2px !important;
+}

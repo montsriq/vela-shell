@@ -134,6 +134,10 @@ pub(crate) fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             st.refresh_badges();
             What::AppNotes(id)
         }
+        "update-notice" => {
+            st.banners.push(std::rc::Rc::new(crate::updates::notice(8)));
+            What::Banners
+        }
         "banner-short" | "banner-max" => {
             let mut n = st.notes[0].clone();
             n.title = "Алексей".into();
@@ -173,8 +177,12 @@ pub(crate) fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             What::Start
         }
         "code" => What::Code,
-        "update" | "updating" | "updated" | "stuck" => {
-            st.update = new_version(name != "updated");
+        "updated" => {
+            st.update.release = Some(crate::updates::installed());
+            What::Update
+        }
+        "update" | "updating" | "stuck" => {
+            st.update = new_version();
             match name {
                 "updating" => st.update.stage = Stage::Fetching(0.46),
                 "stuck" => st.update.stage = Stage::Failed(tr("What arrived is not what was published").into()),
@@ -211,12 +219,13 @@ pub(crate) fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             What::Settings(Page::Wallpaper)
         }
         "transfer" => { st.has_backup = true; What::Settings(Page::Transfer) }
-        "about" => {
-            st.update = new_version(true);
-            What::Settings(Page::About)
+        "sync-conflict" => {
+            st.cloud = crate::transfer::sync::State::example_conflict();
+            What::Settings(Page::Transfer)
         }
+        "about" => What::Settings(Page::About),
         "newer" => {
-            st.update = new_version(true);
+            st.update = new_version();
             What::Home
         }
         "switcher" => What::Switcher,
@@ -515,7 +524,7 @@ fn layers(gfx: &Rc<Gfx>, demo: impl Fn() -> State, mut icons: std::collections::
     Ok(())
 }
 
-fn new_version(newer: bool) -> Update {
+fn new_version() -> Update {
     let own = Version::own();
     let item = |t: &str| Note::Item(t.into());
     let notes = vec![
@@ -526,7 +535,7 @@ fn new_version(newer: bool) -> Update {
         item("Alt+Tab lays windows out wider than tall."),
         item("Notifications show the picture of whoever wrote."),
     ];
-    let version = if newer { Version(own.0, own.1 + 1, 0) } else { own };
+    let version = Version(own.0, own.1 + 1, 0);
     let release = Release { version, notes, url: String::new(), api: String::new(), size: 1, sum: String::new(), page: String::new() };
     Update { release: Some(release), stage: Stage::Rest }
 }

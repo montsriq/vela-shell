@@ -89,7 +89,12 @@ pub fn draw(ui: &mut Ui) {
         let close = r.cut_right(CLOSE).center(28.0, 28.0);
         ui.spot(r, &format!("{title}. {body}"), 14.0, action(true));
         ui.icon_button(close, g::CLOSE, tr("Dismiss"), action(false));
-        ui.sender(n, r.cut_left(AVATAR).center(30.0, 30.0));
+        let icon = r.cut_left(AVATAR);
+        if item.to == To::Update {
+            super::welcome::mark(ui, icon.center(26.0, 26.0));
+        } else {
+            ui.sender(n, icon.center(30.0, 30.0));
+        }
         r.cut_right(4.0);
         ui.text(&title, rect(r.x, r.y + 6.0, r.w, 19.0), 13.0, 600, c.text);
         ui.text(&body, rect(r.x, r.y + 25.0, r.w, 18.0), 12.5, 400, c.dim);

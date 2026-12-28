@@ -462,6 +462,33 @@ fn rows(l: &mut List, p: Page) {
         }
         Page::Transfer => {
             use crate::transfer::{Action, Parts};
+            use crate::transfer::sync::Action as Cloud;
+            let sync = &st.cloud;
+            l.section(tr("Google Drive"));
+            if sync.busy {
+                l.row(tr("Automatic sync"), sync.message(), 0.0);
+            } else {
+                if sync.conflict.is_some() {
+                    l.note(sync.message());
+                    let cells = l.a.cut_top(48.0).inset(0.0, 7.0).columns(2, 8.0);
+                    if !l.dry {
+                        for ((label, action), r) in [("Keep this PC's settings", Cloud::UsePc), ("Use Google Drive settings", Cloud::UseDrive)].into_iter().zip(cells) {
+                            l.ui.button(r, None, tr(label), Kind::Normal, Act::Cloud(action));
+                        }
+                    }
+                } else if sync.needs_login() {
+                    l.button(tr("Automatic sync"), sync.message(), tr("Sign in with Google"), Act::Cloud(Cloud::Connect));
+                } else {
+                    l.button(tr("Automatic sync"), sync.message(), tr("Sync now"), Act::Cloud(Cloud::Check));
+                }
+                if !sync.configured {
+                    l.button(tr("Add google-desktop.json to this folder"), "", tr("Open folder"), Act::Url(smooth_platform::util::data_dir().to_string_lossy().into_owned()));
+                }
+                if sync.connected {
+                    l.button(tr("Stop syncing on this PC"), tr("The copy in Google Drive will remain"), tr("Disconnect Google"), Act::Cloud(Cloud::Disconnect));
+                }
+            }
+            l.note(tr("Sync includes all portable settings, pins, city and last Cinema service. File selection below does not affect sync."));
             let parts = st.parts;
             let all = parts == Parts::default();
             let count = format!("{} · {} / {}", tr("Import and export"), parts.0.count_ones(), Parts::LABELS.len());
@@ -508,7 +535,7 @@ fn rows(l: &mut List, p: Page) {
         }
         Page::Ai | Page::About => {
             l.section(smooth_core::APP);
-            l.row(&format!("{} {}", tr("Version"), Version::own()), "Vela Shell · Smooth + WinRust", 0.0);
+            l.button(&format!("{} {}", tr("Version"), Version::own()), "Vela Shell · Smooth + WinRust", tr("What's new"), Act::Open(What::Update));
             l.toggle(tr("Automatic updates"), tr("Install signed stable releases from GitHub"), cfg.general.updates, |c| c.general.updates ^= true);
             l.button("GitHub", "montsriq/vela-shell", tr("Open"), Act::Url("https://github.com/montsriq/vela-shell/releases".into()));
             l.note(tr("Free software under the GPL 3.0 licence. An independent project, not connected with Microsoft."));

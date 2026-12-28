@@ -58,7 +58,7 @@ fn main() {
         }
         "--shell" => {
             guard::require_free_shell();
-            run();
+            run(updates::after_install(arg(1)));
         }
         "--check-shell" => guard::require_free_shell(),
         "--export-settings" => {
@@ -102,7 +102,7 @@ fn main() {
     }
 }
 
-fn run() {
+fn run(updated: bool) {
     let since = Instant::now();
     while !guard::alone() {
         // The other copy may be about to end. Then this one takes its place.
@@ -112,7 +112,7 @@ fn run() {
             _ => std::thread::sleep(Duration::from_millis(50)),
         }
     }
-    let how = app::Run { trial: false, hands_off: false, screens: 0 };
+    let how = app::Run { updated, ..Default::default() };
     taskbar::give_back(PATIENCE);
     if !guard::start() { std::process::exit(6); }
     native_banners::sync(&[]);

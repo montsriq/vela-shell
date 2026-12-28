@@ -217,6 +217,17 @@ mod tests {
         st
     }
     #[test]
+    fn cinema_requires_an_installed_and_enabled_tool() {
+        let mut st = state();
+        let cinema = |st: &State, q: &str| results(st, q).iter().any(|h| matches!(h.act, Act::Tool(t) if t.key == "cinema"));
+        assert!(!cinema(&st, "кино"));
+        st.tools.available.insert("cinema");
+        assert!(cinema(&st, "кино") && cinema(&st, "Cinema"));
+        st.cfg.tools.disabled.insert("cinema".into());
+        assert!(!cinema(&st, "кино"));
+    }
+
+    #[test]
     fn native_tools_share_the_search_and_leave_windows_available_when_disabled() {
         let mut st = state();
         st.tools.available.extend(["calc", "tasks", "files", "settings"]);

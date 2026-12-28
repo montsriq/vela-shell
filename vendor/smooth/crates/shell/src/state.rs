@@ -233,6 +233,7 @@ pub enum Act {
     Update,
     ColorPicker,
     Transfer(crate::transfer::Action),
+    Cloud(crate::transfer::sync::Action),
     Parts(crate::transfer::Parts),
     Quit,
 }
@@ -279,6 +280,7 @@ pub struct Toast {
 }
 #[derive(Clone, Debug, PartialEq)]
 pub enum To {
+    Update,
     /// Whoever sent it.
     Sender,
     /// A thread of T3 Code.
@@ -344,6 +346,7 @@ pub enum Pill {
 pub struct State {
     pub has_backup: bool,
     pub parts: crate::transfer::Parts,
+    pub cloud: crate::transfer::sync::State,
     pub cfg: Config,
     pub look: os::util::SystemLook,
     pub pal: Palette,
@@ -453,6 +456,7 @@ impl State {
             cfg,
             has_backup: false,
             parts: Default::default(),
+            cloud: Default::default(),
             look,
             accent,
             now,
@@ -585,6 +589,10 @@ impl State {
     }
     pub fn app(&self, id: &str) -> Option<&os::apps::App> {
         self.apps.iter().find(|a| a.id == id)
+    }
+    pub fn cinema(&self) -> Option<crate::tools::Tool> {
+        let tool = crate::tools::CINEMA;
+        tool.route(&self.cfg.tools, &self.tools).map(|_| tool)
     }
     pub fn pins(&self) -> &[String] {
         self.cfg.bar.pins.as_deref().unwrap_or(&self.taskbar_pins)
