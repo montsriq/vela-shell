@@ -542,7 +542,7 @@ impl App {
                 }
                 let toast = crate::updates::notice(self.st.cfg.alerts.seconds);
                 crate::uia::announce(self, &format!("{}. {}", toast.note.title, toast.note.body));
-                let island = self.st.top_card.is_none() && self.screens.iter().any(Overlay::shows_top);
+                let island = self.island_available();
                 crate::updates::present(&mut self.st, toast, island);
                 self.dirty |= topic::NOTES;
             }
@@ -954,7 +954,7 @@ impl App {
                 if !wins::max_popup::ENABLED.load(Relaxed) { return; }
                 let n = st.add_max_note(m.title, m.body);
                 self.dirty |= topic::NOTES;
-                if !self.quiet() && !self.st.cfg.alerts.muted.contains(&self.st.sender(&n)) {
+                if !self.quiet() {
                     self.present_banner(n, Duration::from_secs(self.st.cfg.alerts.seconds as u64));
                 }
             }
@@ -1441,9 +1441,10 @@ impl App {
             }
         }
         let selected = banners::screen(&self.st.displays, &self.st.cfg.alerts.monitor, &covered);
+        self.st.notice_display = selected;
         for s in &mut self.screens {
             let here = selected == Some(s.m.id);
-            if here != s.banners_here && !self.st.banners.is_empty() { self.dirty |= topic::NOTES; }
+            if here != s.banners_here { self.dirty |= topic::NOTES | topic::PILL; }
             s.banners_here = here;
         }
         self.covered = covered;
@@ -1475,7 +1476,7 @@ impl App {
                 used: panel == Some(false) && !shot || panel.is_none() && menu,
                 middle: panel == Some(true) || cargo || self.shown.picker.as_ref().is_some_and(|p| p.monitor == id)
                     || !self.st.banners.is_empty() && banners::corner(s.banners_here, full, self.st.cfg.alerts.destination()),
-                news: pointed || shot || self.news(full),
+                news: pointed || shot || self.news(full, s.banners_here),
             });
             if s.side != side {
                 let from = self.along(&self.screens[n]);
@@ -1488,13 +1489,13 @@ impl App {
         }
     }
     /// Has the pill something to say that is worth coming out for? Over a video only the volume is.
-    fn news(&self, full: bool) -> bool {
+    fn news(&self, full: bool, here: bool) -> bool {
         let (st, now) = (&self.st, Instant::now());
         let secs = Duration::from_secs(st.cfg.alerts.seconds as u64);
         // A code is offered for longer than anyone wants the pill in the way.
         let code = st.code.as_ref().is_some_and(|c| c.until > now && (c.copied || c.until - now + secs > CODE));
         let shot = st.shot.is_some_and(|s| s.until > now);
-        st.volume_until.is_some_and(|t| t > now) || !full && (shot || st.toast.as_ref().is_some_and(|t| t.until > now) || code)
+        st.volume_until.is_some_and(|t| t > now) || !full && (shot || here && (st.toast.as_ref().is_some_and(|t| t.until > now) || code))
     }
     /// Where the pointer is on the desktop. Automatic checks only pretend to have one.
     pub fn pointer(&self) -> (i32, i32) {
@@ -1772,7 +1773,7 @@ impl App {
                 // Pictures of people go when their messages do.
                 let notes = &self.st.notes;
                 self.st.icons.borrow_mut().retain(|k, _| k.strip_prefix(FACE).is_none_or(|p| notes.iter().any(|n| n.face.as_ref().is_some_and(|f| f.path == p))));
-                let fresh: Vec<_> = self.st.notes.iter().filter(|n| new.contains(&n.id) && !self.st.cfg.alerts.muted.contains(&n.aumid)
+                let fresh: Vec<_> = self.st.notes.iter().filter(|n| new.contains(&n.id)
                     && (self.st.cfg.alerts.banner_apps.is_empty() || self.managed_banners.contains(&n.aumid))).cloned().collect();
                 for n in fresh.into_iter().rev() {
                     self.toast(n);
@@ -1791,11 +1792,11 @@ impl App {
         let text = format!("{}\n{}\n{}", n.aumid, n.title, n.body);
         let again = self.said.0 == text && self.said.1.elapsed() < Duration::from_secs(4);
         self.said = (text, Instant::now());
-        if again || self.told_by_shot(&n.aumid) {
+        if again || self.told_by_shot(&n.aumid) || !self.st.card_allowed(&n) {
             return;
         }
         let secs = Duration::from_secs(self.st.cfg.alerts.seconds as u64);
-        if self.st.cfg.alerts.codes {
+        if self.st.cfg.alerts.codes && !self.st.private_note(&n) {
             if let Some(d) = smooth_core::codes::find(&format!("{}\n{}", n.title, n.body)) {
                 let from = if n.title.is_empty() { n.app.clone() } else { n.title.clone() };
                 self.keep(StashKind::Code { code: d.clone(), from: from.clone() });
@@ -1806,12 +1807,18 @@ impl App {
         }
         if !self.quiet() { self.present_banner(n, secs); }
     }
+    fn island_available(&self) -> bool {
+        self.st.top_card.is_none() && self.screens.iter().any(|s| s.shows_top() && !self.covered.contains(&s.m.id))
+    }
     pub fn present_banner(&mut self, n: notify::Note, secs: Duration) {
+        if !self.st.card_allowed(&n) { return; }
+        let n = if self.st.private_note(&n) { self.st.preview_note(&n).into_owned() } else { n };
         let until = Instant::now() + secs;
         match self.st.cfg.alerts.destination() {
             Destination::Windows => return,
-            Destination::Pill => self.st.toast = Some(Toast { note: n, until, to: To::Sender }),
-            mode => banners::push(&mut self.st.banners, n, until, mode),
+            Destination::Corner => banners::push(&mut self.st.banners, n, until, Destination::Corner),
+            Destination::Island if self.island_available() => banners::push(&mut self.st.banners, n, until, Destination::Island),
+            _ => self.st.toast = Some(Toast { note: n, until, to: To::Sender }),
         }
         self.dirty |= topic::NOTES;
     }
@@ -1897,10 +1904,8 @@ impl App {
             tray::Event::Balloon { hwnd, title, body } => {
                 let exe = self.st.tray.iter().find(|i| i.hwnd == hwnd).and_then(|i| util::process_path(tray::owner_pid(i))).unwrap_or_default();
                 let id = self.st.apps.iter().find(|a| a.target.eq_ignore_ascii_case(&exe)).map_or(exe, |a| a.id.clone());
-                if !self.st.cfg.alerts.muted.contains(&id) {
-                    let app = self.st.app_name(&id);
-                    self.toast(notify::Note { id: 0, app, aumid: id, title, body, at: util::now(), face: None, link: None });
-                }
+                let app = self.st.app_name(&id);
+                self.toast(notify::Note { id: 0, app, aumid: id, title, body, at: util::now(), face: None, link: None });
             }
         }
     }
@@ -1972,6 +1977,9 @@ impl App {
             let _ = self.to.net.send(net::Cmd::Indicators(now.bar.show_vpn, now.bar.show_proxy));
         }
         if was.alerts != now.alerts {
+            if was.alerts.private != now.alerts.private || was.alerts.muted != now.alerts.muted {
+                self.st.code = None;
+            }
             self.sync_max();
             if was.alerts.destination() != now.alerts.destination() || was.alerts.banner_apps != now.alerts.banner_apps { self.sync_banners(); }
             self.st.banners.clear();
@@ -2013,7 +2021,8 @@ impl App {
             self.st.brief = None;
             self.cancel(Tick::Brief);
         }
-        if was.general.top_adaptive != now.general.top_adaptive || was.general.top_hide_maximized != now.general.top_hide_maximized || was.alerts.monitor != now.alerts.monitor {
+        if was.general.top_adaptive != now.general.top_adaptive || was.general.top_hide_maximized != now.general.top_hide_maximized
+            || was.general.top_over_fullscreen != now.general.top_over_fullscreen || was.alerts.monitor != now.alerts.monitor {
             self.look_around();
         }
         if g(&was) != g(&now) {

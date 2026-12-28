@@ -157,6 +157,8 @@ pub struct General {
     pub top_shelf: bool,
     pub top_adaptive: bool,
     pub top_hide_maximized: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub top_over_fullscreen: bool,
     pub top_auto_width: bool,
     pub layout_bar: bool,
     pub layout_island: bool,
@@ -297,6 +299,10 @@ pub struct Alerts {
     /// Screenshots wait in the pill for a moment, to be dragged somewhere.
     pub shots: bool,
     pub muted: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub no_badge: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub private: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -343,6 +349,7 @@ impl Default for General {
             top_shelf: true,
             top_adaptive: true,
             top_hide_maximized: true,
+            top_over_fullscreen: false,
             top_auto_width: true,
             layout_bar: true,
             layout_island: true,
@@ -423,7 +430,7 @@ impl Default for Alerts {
     fn default() -> Self {
         Self { do_not_disturb: false, in_pill: false, placement: None, monitor: String::new(), corner: Corner::default(), badges: true,
             max_popup: false, banner_apps: vec!["Telegram.TelegramDesktop".into(), "Chrome".into(), "MSEdge".into()],
-            codes: false, seconds: 6, agents: Agents::Off, shots: true, muted: vec![] }
+            codes: false, seconds: 6, agents: Agents::Off, shots: true, muted: vec![], no_badge: vec![], private: vec![] }
     }
 }
 impl Default for Games {

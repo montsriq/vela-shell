@@ -43,6 +43,7 @@ pub fn run(args: &[String]) -> Result<()> {
         let gfx = Gfx::new()?;
         let scale: f32 = val("scale").and_then(|s| s.parse().ok()).unwrap_or(1.0);
         let mut st = demo(!has("light"), val("wall"), val("accent").and_then(Color::parse));
+        if has("secondary") { st.notice_display = Some(2); }
         let name = args.first().map_or("bar", |s| s.as_str());
         if name == "layers" {
             let dir = std::path::PathBuf::from(args.get(1).map_or(".", |s| s.as_str()));
@@ -70,7 +71,7 @@ pub fn run(args: &[String]) -> Result<()> {
         let out = args.get(1).cloned().unwrap_or("out.png".into());
         // The first pass finds out which pictures are needed.
         for _ in 0..2 {
-            let (w, h, px) = paint(&gfx, &st, &list, scale)?;
+            let (w, h, px) = paint(&gfx, &st, &list, scale, has("end"))?;
             let wanted: Vec<String> = st.wanted.borrow_mut().drain().collect();
             for k in wanted {
                 let i = crate::icons::load(&k).map(|p| Bitmap::new(p.w, p.h, p.bgra));
@@ -157,12 +158,15 @@ pub(crate) fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             }
             What::Banners
         }
-        "banner-settings" => {
+        "banner-settings" | "pill-settings" => {
             st.cfg.alerts.max_popup = true;
             st.displays = os::util::monitors();
             st.displays.sort_by_key(|m| (m.x, m.y));
-            st.cfg.alerts.placement = Some(smooth_core::config::Destination::Corner);
-            st.cfg.alerts.banner_apps = vec!["Mail".into()];
+            st.cfg.alerts.placement = Some(if name == "pill-settings" { smooth_core::config::Destination::Pill } else { smooth_core::config::Destination::Corner });
+            st.cfg.alerts.banner_apps = vec!["MSEdge".into(), "Telegram".into()];
+            st.cfg.alerts.private.push("MSEdge".into());
+            st.cfg.alerts.muted.push("Telegram".into());
+            st.cfg.alerts.no_badge.push(MAX_LOCAL.into());
             What::Settings(Page::Alerts)
         }
         "notes" => {
@@ -554,7 +558,7 @@ fn glass(p: &mut Painter, st: &State, r: Rect, radius: f32) {
 }
 
 /// One view the way the compositor would show it.
-pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect) -> Out {
+fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect, end: bool) -> Out {
     let mut out = Out::default();
     p.inner(r, |p| {
         let mut ui = Ui::new(p, st, ctx);
@@ -583,7 +587,8 @@ pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect) -> Out {
         }
         if let Some((r, h)) = out.body {
             p.clip(r);
-            p.inner(rect(r.x, r.y, r.w, h), |p| {
+            let y = if end { r.y - (h - r.h).max(0.0) } else { r.y };
+            p.inner(rect(r.x, y, r.w, h), |p| {
                 let mut ui = Ui::new(p, st, ctx);
                 views::body(&mut ui, w);
                 let o = ui.out;
@@ -599,7 +604,7 @@ pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect) -> Out {
     });
     out
 }
-fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], scale: f32) -> Result<(u32, u32, Vec<u8>)> {
+fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], scale: f32, end: bool) -> Result<(u32, u32, Vec<u8>)> {
     let sh = &gfx.shared;
     let mut ctx = Ctx { apps: 10, monitor: 1, w: 1920.0, h: 1080.0 };
     let (w, h) = match list.first() {
@@ -622,13 +627,13 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], scale: f32) -> Result<(u32, u
                     let r = r.offset(0.0, h - ctx.h);
                     let what = What::Island(i);
                     glass(p, st, r, views::radius(&what, r.h));
-                    view(p, st, ctx, &what, r);
+                    view(p, st, ctx, &what, r, end);
                 }
             }
             Some(x) => {
                 let r = rect(40.0, 40.0, w - 80.0, h - 80.0);
                 glass(p, st, r, views::radius(x, r.h));
-                view(p, st, ctx, x, r);
+                view(p, st, ctx, x, r, end);
             }
         }
     })?;
@@ -643,6 +648,7 @@ pub(crate) fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> Sta
     cfg.feeds.github = "ada".into();
     cfg.bar.hidden_apps = vec!["Hidden".into()];
     let mut st = State::new(cfg, os::util::SystemLook { dark, transparency: true, animations: true, h24: true, polish: false, accent: None });
+    st.notice_display = Some(1);
     let day = Date::new(2026, 5, 14);
     (st.now, st.day) = (day.at(16 * 60 + 29), day);
     st.user = "Ada Nowak".into();

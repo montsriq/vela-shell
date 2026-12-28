@@ -55,13 +55,13 @@ impl<'a, 'p> Flow<'_, 'a, 'p> {
 }
 
 pub fn size(st: &State, sh: &Shared, ctx: Ctx, i: Island) -> (f32, f32) {
-    let h = if i == Island::Pill { pill_height(st) } else { H };
+    let h = if i == Island::Pill { pill_height(st, ctx.monitor) } else { H };
     let mut f = Flow { ui: None, sh, c: st.pal, x: 0.0, h };
     island(&mut f, st, ctx, i);
     (f.x.ceil(), h)
 }
-pub fn pill_height(st: &State) -> f32 {
-    match st.pill() {
+pub fn pill_height(st: &State, monitor: isize) -> f32 {
+    match st.pill(monitor) {
         Pill::Toast => 62.0,
         _ => PILL_H,
     }
@@ -69,12 +69,12 @@ pub fn pill_height(st: &State) -> f32 {
 pub fn draw(ui: &mut Ui, i: Island) {
     let (st, ctx, c, h) = (ui.st, ui.ctx, ui.c, ui.p.area().h);
     let sh = ui.p.shared();
-    if let Some(whole) = whole(st, i) {
+    if let Some(whole) = whole(st, i, ctx.monitor) {
         let a = ui.p.area();
         let s = ui.spot(a, &whole.0, a.h / 2.0, whole.1);
         s.alt = Act::Open(What::Menu(Menu::Bar));
         s.detail = detail(st, i);
-        s.take = st.shot.map(|s| s.id).filter(|_| i == Island::Pill && st.pill() == Pill::Shot);
+        s.take = st.shot.map(|s| s.id).filter(|_| i == Island::Pill && st.pill(ctx.monitor) == Pill::Shot);
         // Without words on it, it says them when pointed at.
         s.tip = (i == Island::Ai && st.cfg.ai.detail == Detail::Rings).then(|| s.detail.clone());
     }
@@ -103,10 +103,10 @@ fn detail(st: &State, i: Island) -> String {
 }
 
 /// Islands that are one big button: what they are called and what they open.
-fn whole(st: &State, i: Island) -> Option<(String, Act)> {
+fn whole(st: &State, i: Island, monitor: isize) -> Option<(String, Act)> {
     let w = |s: &'static str| Some((tr(s).to_string(), Act::Toggle(What::Widget(i))));
     match i {
-        Island::Pill => Some(match st.pill() {
+        Island::Pill => Some(match st.pill(monitor) {
             Pill::Toast => {
                 let t = st.toast.as_ref()?;
                 (
@@ -251,7 +251,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
     let c = f.c;
     let day = Date::of(st.now);
     match i {
-        Island::Pill => return pill(f, st),
+        Island::Pill => return pill(f, st, ctx.monitor),
         Island::Apps => return apps(f, st, ctx),
         Island::Tray => return tray(f, st, ctx),
         Island::Status => {
@@ -581,9 +581,9 @@ pub fn shot_place(st: &State) -> Option<Rect> {
     Some(rect(SHOT_GAP, (PILL_H - SHOT_H) / 2.0, w, SHOT_H))
 }
 
-fn pill(f: &mut Flow, st: &State) {
+fn pill(f: &mut Flow, st: &State, monitor: isize) {
     let c = f.c;
-    match st.pill() {
+    match st.pill(monitor) {
         Pill::Idle => {
             f.gap(18.0);
             f.add(8.0, |ui, r| ui.p.circle(r.cx(), r.cy(), 3.5, c.accent));

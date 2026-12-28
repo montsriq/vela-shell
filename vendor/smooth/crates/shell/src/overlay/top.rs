@@ -14,8 +14,8 @@ pub fn top_monitor(choice: &str, screens: &[Monitor]) -> Option<isize> {
     monitor.or_else(left).map(|m| m.id)
 }
 
-pub(super) fn visible(here: bool, full: bool, maximized: bool, hide_maximized: bool) -> bool {
-    here && !full && !(maximized && hide_maximized)
+pub(super) fn visible(here: bool, full: bool, maximized: bool, hide_maximized: bool, pinned: bool) -> bool {
+    here && (pinned || !full && !(maximized && hide_maximized))
 }
 
 fn inset(bar: f32, adaptive: bool, busy: bool) -> f32 {
@@ -53,14 +53,14 @@ impl Overlay {
             }
             return Ok(());
         }
-        let what = if !st.banners.is_empty() && st.top_card.is_none() && st.cfg.alerts.destination() == smooth_core::config::Destination::Island {
+        let what = if !self.kept_off && !st.banners.is_empty() && st.top_card.is_none() && st.cfg.alerts.destination() == smooth_core::config::Destination::Island {
             What::Banners
         } else {
             What::Top(st.top_card)
         };
         let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
         let bar = match st.cfg.bar.edge {
-            Edge::Top => views::bar::pill_height(st) + layout::GAP,
+            Edge::Top => views::bar::pill_height(st, self.m.id) + layout::GAP,
             Edge::Bottom => 0.0,
         };
         let offset = inset(bar, st.cfg.general.top_adaptive, self.top_busy);
@@ -92,13 +92,14 @@ mod tests {
     }
 
     #[test]
-    fn island_hides_only_on_its_screen_and_fullscreen_always_wins() {
+    fn island_visibility_respects_the_selected_screen_and_mode() {
         for hide in [true, false] {
-            assert!(!visible(false, false, false, hide));
-            assert!(visible(true, false, false, hide));
-            assert!(!visible(true, true, false, hide));
-            assert!(!visible(true, true, true, hide));
-            assert_eq!(visible(true, false, true, hide), !hide);
+            assert!(!visible(false, false, false, hide, true));
+            assert!(visible(true, false, false, hide, false));
+            assert!(!visible(true, true, false, hide, false));
+            assert!(!visible(true, true, true, hide, false));
+            assert!(visible(true, true, true, hide, true));
+            assert_eq!(visible(true, false, true, hide, false), !hide);
         }
     }
 

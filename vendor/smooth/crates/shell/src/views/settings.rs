@@ -9,6 +9,7 @@ use smooth_core::release::Version;
 use smooth_core::{rect, Rect};
 use std::rc::Rc;
 mod background;
+mod alerts;
 
 pub const W: f32 = 880.0;
 pub const H: f32 = 620.0;
@@ -197,8 +198,9 @@ fn banner_position(l: &mut List) {
         let name = m.name.clone();
         screens.push((label, name == a.monitor, Rc::new(move |c| c.alerts.monitor.clone_from(&name))));
     }
-    let hint = if screens.iter().any(|s| s.1) { "" } else { tr("Display disconnected. Using primary.") };
+    let hint = if screens.iter().any(|s| s.1) { tr("Full screen? Use a free display.") } else { tr("Display disconnected. Using primary.") };
     l.pick(tr("Notification display"), hint, &screens);
+    if a.destination() != Destination::Corner { return; }
     let corners = [(Corner::TopLeft, tr("Top left")), (Corner::TopRight, tr("Top right")),
         (Corner::BottomLeft, tr("Bottom left")), (Corner::BottomRight, tr("Bottom right"))];
     let title = tr("Screen corner");
@@ -275,7 +277,14 @@ fn rows(l: &mut List, p: Page) {
             );
             let g = &cfg.general;
             l.toggle(tr("Automatic width"), tr("Fit the compact island to its contents"), g.top_auto_width, |c| c.general.top_auto_width ^= true);
-            l.toggle(tr("Hide island when maximised"), tr("Only on the island's screen. Full screen always hides it."), g.top_hide_maximized, |c| c.general.top_hide_maximized ^= true);
+            let pinned = g.top_over_fullscreen;
+            let hide = g.top_hide_maximized;
+            let hint = if pinned { "Stay above windows, including F11" } else if hide { "Hide over maximised windows and F11" } else { "Hide only in full screen" };
+            l.pick(tr("Island visibility"), tr(hint), &[
+                (tr("Auto-hide"), hide && !pinned, Rc::new(|c| { c.general.top_hide_maximized = true; c.general.top_over_fullscreen = false; })),
+                (tr("Above windows"), !hide && !pinned, Rc::new(|c| { c.general.top_hide_maximized = false; c.general.top_over_fullscreen = false; })),
+                (tr("Always"), pinned, Rc::new(|c| { c.general.top_hide_maximized = false; c.general.top_over_fullscreen = true; })),
+            ]);
             l.toggle(tr("Second activity"), tr("Music controls, Codex or a timer beside the main card"), g.top_secondary, |c| c.general.top_secondary ^= true);
             l.toggle(tr("Brief alerts"), tr("Task completed, timer finished or audio output changed"), g.top_briefs, |c| c.general.top_briefs ^= true);
             l.toggle(tr("File shelf"), tr("Drop files on the island, then drag them out to copy"), g.top_shelf, |c| c.general.top_shelf ^= true);
@@ -376,7 +385,7 @@ fn rows(l: &mut List, p: Page) {
             l.pick(tr("Show alerts"), "", picks!(Some(mode), alerts.placement;
                 "Windows" => Some(Destination::Windows), tr("Corner") => Some(Destination::Corner),
                 tr("Pill") => Some(Destination::Pill), tr("Island") => Some(Destination::Island)));
-            if mode == Destination::Corner { banner_position(l); }
+            if matches!(mode, Destination::Corner | Destination::Pill) { banner_position(l); }
             if mode != Destination::Windows {
                 l.button(tr("Test notification"), tr("App icon, sender and short message"), tr("Show"), Act::TestBanner);
                 l.toggle(tr("MAX banners"), tr("Read banners locally and keep the MAX sound"), cfg.alerts.max_popup, |c| c.alerts.max_popup ^= true);
@@ -386,10 +395,7 @@ fn rows(l: &mut List, p: Page) {
             l.toggle(tr("Offer login codes"), tr("A code from a message is one click from the clipboard"), cfg.alerts.codes, |c| c.alerts.codes ^= true);
             l.toggle(tr("Screenshots"), tr("They wait in the pill for a moment, to be dragged where you need them"), cfg.alerts.shots, |c| c.alerts.shots ^= true);
             l.section(tr("From other programs"));
-            for id in &cfg.alerts.muted {
-                let k = id.clone();
-                l.button(&st.app_name(id), tr("Muted"), tr("Unmute"), Act::Set(Rc::new(move |c| c.alerts.muted.retain(|x| *x != k))));
-            }
+            alerts::applications(l);
             if st.notes_denied {
                 l.button(tr("Windows is not sharing notifications"), tr("Allow access in Windows settings"), tr("Open settings"), Act::Url("ms-settings:privacy-notifications".into()));
             }

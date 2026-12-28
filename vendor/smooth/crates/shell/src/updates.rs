@@ -60,11 +60,10 @@ pub fn installed() -> Release {
     Release {
         version,
         notes: vec![
-            Note::Item(tr("Open Cinema from the taskbar or Start. It remembers your last service.").into()),
-            Note::Item(tr("Sync settings via Google Drive with your own OAuth client.").into()),
-            Note::Item(tr("Task Scheduler starts Vela at sign-in without a delay. Updates keep this setting.").into()),
-            Note::Item(tr("Choose Roomy for disk cleanup or Geek Uninstaller to remove apps during manual setup.").into()),
-            Note::Item(tr("Automatic updates skip optional apps and show a notification with the highlights.").into()),
+            Note::Item(tr("Alerts appear on one display. If it is in full screen, Vela uses a free one.").into()),
+            Note::Item(tr("Choose cards, badges and message text separately for each app in Notifications.").into()),
+            Note::Item(tr("Under Taskbar, choose when to hide the island or keep it above windows, including F11.").into()),
+            Note::Item(tr("Cinema filters two more sources of pre-roll ads.").into()),
             Note::Item(tr("Reopen these notes any time in Settings → About.").into()),
         ],
         page: format!("https://github.com/{REPO}/releases/tag/v{version}"),
@@ -76,7 +75,7 @@ pub fn notice(seconds: u32) -> Toast {
     let note = smooth_platform::notify::Note {
         id: 0, app: smooth_core::APP.into(), aumid: String::new(),
         title: tr("Vela Shell {} installed").replace("{}", &Version::own().to_string()),
-        body: tr("Cinema, sync and faster sign-in").into(),
+        body: tr("One notification, one display").into(),
         at: util::now(), face: None, link: None,
     };
     Toast { note, until: Instant::now() + Duration::from_secs(seconds as u64), to: To::Update }

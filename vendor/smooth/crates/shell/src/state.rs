@@ -395,6 +395,7 @@ pub struct State {
     pub badges: HashMap<String, Vec<u32>>,
     pub displays: Vec<os::util::Monitor>,
     pub notes_denied: bool,
+    pub notice_display: Option<isize>,
     pub toast: Option<Toast>,
     pub banners: Vec<Rc<Toast>>,
     /// The threads of T3 Code, once they are known.
@@ -496,6 +497,7 @@ impl State {
             badges: HashMap::new(),
             displays: vec![],
             notes_denied: false,
+            notice_display: None,
             toast: None,
             banners: vec![],
             code: None,
@@ -576,10 +578,13 @@ impl State {
     }
     /// The app behind a notification. Some programs send theirs under a name of their own.
     pub fn sender(&self, n: &os::notify::Note) -> String {
-        let (id, name) = (&n.aumid, &n.app);
+        self.notification_source(&n.aumid, &n.app)
+    }
+    pub fn notification_source(&self, id: &str, name: &str) -> String {
+        let name = if id == MAX_LOCAL { "MAX" } else { name };
         let under = |a: &str| id.strip_prefix(a).is_some_and(|r| r.starts_with('.'));
-        let app = self.apps.iter().find(|a| a.id == *id).or_else(|| self.apps.iter().filter(|a| under(&a.id)).max_by_key(|a| a.id.len()));
-        app.or_else(|| self.apps.iter().find(|a| !name.is_empty() && a.name == *name)).map_or(id, |a| &a.id).clone()
+        let app = self.apps.iter().find(|a| a.id == id).or_else(|| self.apps.iter().filter(|a| under(&a.id)).max_by_key(|a| a.id.len()));
+        app.or_else(|| self.apps.iter().find(|a| !name.is_empty() && a.name == name)).map_or(id, |a| &a.id).to_owned()
     }
     pub fn app_name(&self, id: &str) -> String {
         if let Some(a) = self.app(id) {
@@ -619,9 +624,10 @@ impl State {
             own
         }
     }
-    pub fn pill(&self) -> Pill {
+    pub fn pill(&self, monitor: isize) -> Pill {
         let now = Instant::now();
-        let toast = self.toast.as_ref().map(|t| t.until).filter(|t| *t > now);
+        let here = self.notice_display == Some(monitor);
+        let toast = self.toast.as_ref().filter(|_| here).map(|t| t.until).filter(|t| *t > now);
         let shot = self.shot.map(|s| s.until).filter(|t| *t > now);
         if self.volume_until.is_some_and(|t| t > now) {
             Pill::Volume
@@ -630,7 +636,7 @@ impl State {
             Pill::Shot
         } else if toast.is_some() {
             Pill::Toast
-        } else if self.code.as_ref().is_some_and(|c| c.until > now) {
+        } else if here && self.code.as_ref().is_some_and(|c| c.until > now) {
             Pill::Code
         } else if self.timer.is_some() {
             Pill::Timer
@@ -703,12 +709,28 @@ impl State {
     pub fn windows_ids(&self, ids: &[u32]) -> Vec<u32> {
         self.notes.iter().filter(|n| n.aumid != MAX_LOCAL && ids.contains(&n.id)).map(|n| n.id).collect()
     }
+    pub fn card_allowed(&self, n: &os::notify::Note) -> bool {
+        let muted = &self.cfg.alerts.muted;
+        muted.is_empty() || !muted.contains(&n.aumid) && !muted.contains(&self.sender(n))
+    }
+    pub fn private_note(&self, n: &os::notify::Note) -> bool {
+        let ids = &self.cfg.alerts.private;
+        !ids.is_empty() && (ids.contains(&n.aumid) || ids.contains(&self.sender(n)))
+    }
+    pub fn preview_note<'a>(&self, n: &'a os::notify::Note) -> std::borrow::Cow<'a, os::notify::Note> {
+        if !self.private_note(n) { return std::borrow::Cow::Borrowed(n); }
+        let mut hidden = n.clone();
+        hidden.title.clear();
+        hidden.body = smooth_core::i18n::tr("New message").into();
+        hidden.face = None;
+        std::borrow::Cow::Owned(hidden)
+    }
     pub fn refresh_badges(&mut self) {
         self.badges.clear();
         if self.cfg.alerts.badges {
             for n in &self.notes {
                 let id = self.sender(n);
-                if !id.is_empty() {
+                if !id.is_empty() && !self.cfg.alerts.no_badge.contains(&id) {
                     self.badges.entry(id).or_default().push(n.id);
                 }
             }
@@ -731,6 +753,18 @@ pub const MAX_LOCAL: &str = "WinRust.Local.MAX";
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_the_selected_bar_becomes_a_notification() {
+        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, polish: false, accent: None });
+        let idle = st.pill(1);
+        st.notice_display = Some(2);
+        st.toast = Some(crate::updates::notice(10));
+        assert!(st.pill(2) == Pill::Toast);
+        assert!(st.pill(1) == idle);
+        st.notice_display = None;
+        assert!(st.pill(2) == idle);
+    }
+
     #[test]
     fn local_max_notes_are_separate_from_windows() {
         let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, polish: false, accent: None });
@@ -760,6 +794,22 @@ mod tests {
         st.refresh_badges();
         assert_eq!(st.badges[telegram], [1, 2, 3]);
         assert_eq!(st.badges["Mail"], [4]);
+        st.cfg.alerts.no_badge.push(telegram.into());
+        st.refresh_badges();
+        assert!(!st.badges.contains_key(telegram));
+        assert_eq!(st.badges["Mail"], [4]);
+        let mut msg = st.notes[1].clone();
+        msg.title = "Sender".into();
+        msg.body = "Private".into();
+        assert!(st.card_allowed(&msg));
+        st.cfg.alerts.private.push(telegram.into());
+        let hidden = st.preview_note(&msg);
+        assert!(hidden.title.is_empty() && hidden.body != msg.body);
+        assert_eq!(msg.body, "Private");
+        st.cfg.alerts.muted.push(telegram.into());
+        assert!(!st.card_allowed(&msg));
+        assert!(st.card_allowed(&st.notes[3]));
+        st.cfg.alerts.no_badge.clear();
         st.cfg.alerts.badges = false;
         st.refresh_badges();
         assert!(st.badges.is_empty());

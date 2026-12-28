@@ -2,6 +2,23 @@ use super::*;
 use smooth_core::config::{Card, Hide};
 
 #[test]
+fn notification_rules_and_pinned_island_survive_transfer() {
+    let mut pc = Config::default();
+    pc.general.top_hide_maximized = false;
+    pc.general.top_over_fullscreen = true;
+    pc.alerts.no_badge.push("Mail".into());
+    pc.alerts.private.push("Chat".into());
+    pc.alerts.muted.push("Game".into());
+    let data = encode_parts(&pc, "", Parts::default()).unwrap();
+    let (copy, _) = decode_parts(&data, &Config::default(), "", Parts::default()).unwrap();
+    assert_eq!(copy.alerts, pc.alerts);
+    assert_eq!(copy.general, pc.general);
+    let (island, _) = decode_parts(&data, &Config::default(), "", Parts(Parts::ISLAND)).unwrap();
+    assert_eq!(island.alerts, Config::default().alerts);
+    assert!(island.general.top_over_fullscreen);
+}
+
+#[test]
 fn selected_export_omits_personal_fields_and_merges_only_checked_groups() {
     let mut pc = Config::default();
     pc.general.name = "PRIVATE-NAME".into();

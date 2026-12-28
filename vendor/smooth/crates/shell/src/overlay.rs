@@ -423,7 +423,7 @@ impl Overlay {
             let s = views::size(st, &sh, cx.ctx, &p.what);
             match &p.what {
                 What::Banners => {
-                    let gap = if self.side == Side::Here { views::bar::pill_height(st) + layout::GAP } else { 0.0 };
+                    let gap = if self.side == Side::Here { views::bar::pill_height(st, self.m.id) + layout::GAP } else { 0.0 };
                     views::banners::bounds(st.cfg.alerts.corner, (cx.ctx.w, cx.ctx.h), s, bottom, gap)
                 }
                 w if in_the_middle(w) => layout::middle(cx.ctx, s),
@@ -753,8 +753,9 @@ impl Overlay {
     }
     /// Развёрнутое окно может скрыть остров, но нижний край остаётся активным до настоящего полного экрана.
     pub fn keep_off(&mut self, st: &State, full: bool, maximized: bool) -> bool {
-        let visible = top::visible(self.top_here, full, maximized, st.cfg.general.top_hide_maximized);
+        let visible = top::visible(self.top_here, full, maximized, st.cfg.general.top_hide_maximized, st.cfg.general.top_over_fullscreen);
         let changed = self.shows_top() != visible;
+        let banner_changed = self.kept_off != full && self.top_here && !st.banners.is_empty();
         if self.kept_off == full && !changed {
             return false;
         }
@@ -768,7 +769,7 @@ impl Overlay {
             }
         }
         self.mask(st);
-        changed
+        changed || banner_changed
     }
     /// The pointer touches the edge where the bar is hidden: answer at once.
     pub fn touched(&mut self, st: &State, motion: Motion, x: f32) {
@@ -830,7 +831,7 @@ impl Overlay {
     /// The picture of a screenshot flies from the pointer into the pill. Says when it is there; `None`
     /// if it cannot go.
     pub fn fly(&mut self, st: &State, motion: Motion, f: &Flight) -> Option<Duration> {
-        if st.pill() != Pill::Shot {
+        if st.pill(self.m.id) != Pill::Shot {
             return None;
         }
         let (b, at) = (&f.picture, f.at);

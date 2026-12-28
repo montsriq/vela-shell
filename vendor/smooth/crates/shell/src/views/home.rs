@@ -317,6 +317,8 @@ pub fn body(ui: &mut Ui) {
 
 fn note_row(ui: &mut Ui, mut r: Rect, n: &smooth_platform::notify::Note, preview: bool, dismiss: bool) {
     let c = ui.c;
+    let previewed = ui.st.preview_note(n);
+    let n = previewed.as_ref();
     let when = ago(ui.st, n.at);
     let label = if preview { format!("{} {}, {when}", tr("Open"), n.app) } else { format!("{}: {}. {}", n.app, n.title, n.body) };
     if dismiss {
@@ -340,7 +342,7 @@ fn app_rows<'a>(st: &'a State, sh: &smooth_compose::painter::Shared, width: f32,
     let Some(ids) = st.badges.get(id) else { return vec![] };
     let text_width = (width - 52.0 - if ids.len() > 1 { 30.0 } else { 0.0 }).max(1.0);
     st.notes.iter().filter(|n| ids.contains(&n.id)).map(|n| {
-        let height = sh.measure(&n.body, 12.0, 400, Some(text_width)).1.ceil();
+        let height = sh.measure(&st.preview_note(n).body, 12.0, 400, Some(text_width)).1.ceil();
         (n, (height + 30.0).max(row_height(Tab::Notes)))
     }).collect()
 }

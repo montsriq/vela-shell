@@ -472,11 +472,11 @@ mod tests {
     fn switching_cards_crossfades_but_clock_ticks_stay_in_place() {
         let mut st = state();
         let current = What::Top(Some(Card::Codex));
-        let open = key(&st, &current);
-        assert_eq!(change(&key(&st, &What::Top(None)), &open), Change::Page);
-        assert_eq!(change(&open, &key(&st, &What::Top(Some(Card::Time)))), Change::Page);
+        let open = key(&st, 0, &current);
+        assert_eq!(change(&key(&st, 0, &What::Top(None)), &open), Change::Page);
+        assert_eq!(change(&open, &key(&st, 0, &What::Top(Some(Card::Time)))), Change::Page);
         st.now += 1;
-        assert_eq!(change(&open, &key(&st, &current)), Change::InPlace);
+        assert_eq!(change(&open, &key(&st, 0, &current)), Change::InPlace);
         assert_ne!(topics(&current) & super::super::topic::CLOCK, 0);
         assert_eq!(topics(&current) & super::super::topic::MEDIA, 0);
     }
