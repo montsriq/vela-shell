@@ -357,6 +357,20 @@ fn is_fullscreen_window(class: &str, style: WINDOW_STYLE, zoomed: bool, r: RECT,
     r.left <= q.left && r.top <= q.top && r.right >= q.right && r.bottom >= q.bottom
 }
 
+/// У БАЗИС кнопка панели принадлежит пустому TApplication, а разворачивается его форма.
+pub fn top_on(windows: &[Win], monitor: isize) -> Option<isize> {
+    windows.iter().filter(|w| !w.minimized).find_map(|w| unsafe {
+        let owner = hwnd(w.hwnd);
+        let form = GetLastActivePopup(owner);
+        if form != owner && !form.is_invalid() && class(owner) == "TApplication"
+            && class(form) == "TFormMain" && pid(form) == w.pid && IsWindowVisible(form).as_bool() && !IsIconic(form).as_bool() && !cloaked(form)
+        {
+            return (MonitorFromWindow(form, MONITOR_DEFAULTTONEAREST).0 as isize == monitor).then_some(id(form));
+        }
+        (w.monitor == monitor).then_some(w.hwnd)
+    })
+}
+
 /// Во время переноса между экранами сохранённый монитор окна может уже устареть.
 pub fn maximized_on(h: isize, monitor: isize) -> bool {
     let w = hwnd(h);
@@ -563,6 +577,22 @@ pub fn describe(exe: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "Нужен развёрнутый БАЗИС-Мебельщик"]
+    fn bazis_maximized_on_its_screen() {
+        let wins = Lister::default().list();
+        let app = wins.iter().find(|w| w.exe.to_lowercase().ends_with("\\bazis.exe")).expect("БАЗИС");
+        let form = unsafe { GetLastActivePopup(hwnd(app.hwnd)) };
+        assert_eq!(class(form), "TFormMain");
+        let screen = unsafe { MonitorFromWindow(form, MONITOR_DEFAULTTONEAREST).0 as isize };
+        assert!(maximized_on(id(form), screen));
+        let only = std::slice::from_ref(app);
+        assert_eq!(top_on(only, screen), Some(id(form)));
+        assert!(maximized_on(top_on(only, screen).unwrap(), screen));
+        assert_eq!(top_on(only, 0), None);
+        eprintln!("БАЗИС поверх остальных окон на своём экране: {}", top_on(&wins, screen) == Some(id(form)));
+    }
 
     #[test]
     fn a_program_windows_never_saw_as_a_game_is_not_listed() {

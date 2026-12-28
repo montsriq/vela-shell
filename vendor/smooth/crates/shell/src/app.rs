@@ -1382,7 +1382,7 @@ impl App {
         self.reached.clear();
         for s in &mut self.screens {
             // What is in front on that screen decides, not only what has the keyboard.
-            let top = self.st.wins.iter().find(|w| w.monitor == s.m.id && !w.minimized).map(|w| w.hwnd);
+            let top = wins::top_on(&self.st.wins, s.m.id);
             let maximized = (self.st.cfg.bar.hide == Hide::Maximized || s.top_here && self.st.cfg.general.top_hide_maximized)
                 && top.is_some_and(|h| wins::maximized_on(h, s.m.id));
             let hide = match self.st.cfg.bar.hide {

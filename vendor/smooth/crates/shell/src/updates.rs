@@ -60,10 +60,8 @@ pub fn installed() -> Release {
     Release {
         version,
         notes: vec![
-            Note::Item(tr("Alerts appear on one display. If it is in full screen, Vela uses a free one.").into()),
-            Note::Item(tr("Choose cards, badges and message text separately for each app in Notifications.").into()),
-            Note::Item(tr("Under Taskbar, choose when to hide the island or keep it above windows, including F11.").into()),
-            Note::Item(tr("Cinema filters two more sources of pre-roll ads.").into()),
+            Note::Item(tr("The taskbar hides on the display where BAZIS is maximised.").into()),
+            Note::Item(tr("Moving a restored window over the bar keeps it visible.").into()),
             Note::Item(tr("Reopen these notes any time in Settings → About.").into()),
         ],
         page: format!("https://github.com/{REPO}/releases/tag/v{version}"),
@@ -75,7 +73,7 @@ pub fn notice(seconds: u32) -> Toast {
     let note = smooth_platform::notify::Note {
         id: 0, app: smooth_core::APP.into(), aumid: String::new(),
         title: tr("Vela Shell {} installed").replace("{}", &Version::own().to_string()),
-        body: tr("One notification, one display").into(),
+        body: tr("Taskbar auto-hide in BAZIS").into(),
         at: util::now(), face: None, link: None,
     };
     Toast { note, until: Instant::now() + Duration::from_secs(seconds as u64), to: To::Update }
