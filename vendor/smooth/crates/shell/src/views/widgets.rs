@@ -24,7 +24,8 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
             let n = st.windows_on(id, ctx.monitor).len().max(1);
             let cols = n.min(4) as f32;
             let keys = if preview_player(st, id).is_some() { TRANSPORT } else { 0.0 };
-            (cols * 236.0 + 20.0, (n.div_ceil(4) as f32 * 176.0 + 20.0 + keys).min(max))
+            let notes = if st.cfg.alerts.window_switch && st.badges.contains_key(id) { 36.0 } else { 0.0 };
+            (cols * 236.0 + 20.0, (n.div_ceil(4) as f32 * 176.0 + 20.0 + keys + notes).min(max))
         }
         What::Widget(i) => match i {
             Island::Memory | Island::Cpu => (340.0, PAD * 2.0 + 30.0 + 92.0 + 34.0 + TOP as f32 * 38.0),
@@ -475,6 +476,10 @@ fn app_windows(ui: &mut Ui, id: &str) {
     let (st, c) = (ui.st, ui.c);
     let list = st.windows_on(id, ui.ctx.monitor);
     let mut area = ui.p.area();
+    if st.cfg.alerts.window_switch && st.badges.contains_key(id) {
+        let back = area.cut_top(36.0).center(212.0, 30.0).offset(0.0, 5.0);
+        ui.button(back, Some(g::BELL), tr("Notifications"), Kind::Normal, Act::Open(What::AppNotes(id.into())));
+    }
     let player = preview_player(st, id);
     if let Some(p) = player {
         let keys = area.cut_bottom(TRANSPORT).offset(0.0, -10.0);
@@ -485,7 +490,7 @@ fn app_windows(ui: &mut Ui, id: &str) {
     let rows = list.len().div_ceil(4).max(1);
     let step = ((area.h - 20.0) / rows as f32).min(176.0);
     for (n, w) in list.iter().enumerate() {
-        let r = rect(13.0 + (n % 4) as f32 * 236.0, 13.0 + (n / 4) as f32 * step, PREVIEW.0, step - 6.0);
+        let r = rect(13.0 + (n % 4) as f32 * 236.0, area.y + 13.0 + (n / 4) as f32 * step, PREVIEW.0, step - 6.0);
         let on = w.hwnd == st.active;
         if on {
             ui.p.fill(r, 15.0, c.accent.alpha(0.18));

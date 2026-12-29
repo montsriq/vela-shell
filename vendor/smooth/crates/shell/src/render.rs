@@ -131,6 +131,10 @@ pub(crate) fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 st.notes.push(n.clone());
                 if name == "app-note" { break; }
             }
+            if name == "app-notes" {
+                st.owner.insert(401, id.clone());
+                st.wins.push(os::wins::Win { hwnd: 401, title: "Telegram".into(), aumid: id.clone(), exe: String::new(), pid: 1, minimized: false, monitor: 1 });
+            }
             st.apps.push(os::apps::App { id: id.clone(), name: n.app, ..Default::default() });
             st.refresh_badges();
             What::AppNotes(id)

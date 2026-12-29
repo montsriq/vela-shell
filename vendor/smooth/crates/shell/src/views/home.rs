@@ -338,12 +338,41 @@ fn note_row(ui: &mut Ui, mut r: Rect, n: &smooth_platform::notify::Note, preview
     ui.p.text(&body, rect(r.x, r.y + 25.0, r.w, r.h - 30.0), smooth_compose::TextStyle { size: 12.0, weight: 400, align: Align::Left, color: c.dim, wrap: true });
 }
 
+// Порядок групп задаёт последнее сообщение. Закрытые тексты не участвуют в сравнении.
+fn group_senders(notes: &mut [&smooth_platform::notify::Note], visible: impl Fn(&smooth_platform::notify::Note) -> bool) {
+    let mut first = std::collections::HashMap::new();
+    for (i, n) in notes.iter().enumerate() {
+        if visible(n) && !n.title.is_empty() { first.entry((&n.aumid, &n.title)).or_insert(i); }
+    }
+    notes.sort_by_key(|n| if visible(n) { first.get(&(&n.aumid, &n.title)).copied().unwrap_or(usize::MAX) } else { usize::MAX });
+}
+
+#[test]
+fn same_sender_stays_together_without_losing_messages() {
+    let mut a = crate::updates::notice(8).note;
+    a.title = "Anna".into();
+    let mut b = a.clone();
+    b.title = "Team".into();
+    let mut older = a.clone();
+    older.id = 12;
+    let mut notes = [&a, &b, &older];
+    group_senders(&mut notes, |_| false);
+    assert_eq!(notes[2].id, 12);
+    group_senders(&mut notes, |_| true);
+    assert_eq!(notes[1].id, 12);
+    assert_eq!(notes[2].title, "Team");
+}
+
 const HEADER: f32 = 38.0;
 const INSET: f32 = 8.0;
 fn app_rows<'a>(st: &'a State, sh: &smooth_compose::painter::Shared, width: f32, id: &str) -> Vec<(&'a smooth_platform::notify::Note, f32)> {
     let Some(ids) = st.badges.get(id) else { return vec![] };
     let text_width = (width - 52.0 - if ids.len() > 1 { 30.0 } else { 0.0 }).max(1.0);
-    st.notes.iter().filter(|n| ids.contains(&n.id)).map(|n| {
+    let mut notes: Vec<_> = st.notes.iter().filter(|n| ids.contains(&n.id)).collect();
+    if st.cfg.alerts.group_senders {
+        group_senders(&mut notes, |n| !st.private_note(n));
+    }
+    notes.into_iter().map(|n| {
         let height = sh.measure(&st.preview_note(n).body, 12.0, 400, Some(text_width)).1.ceil();
         (n, (height + 30.0).max(row_height(Tab::Notes)))
     }).collect()
@@ -365,7 +394,10 @@ pub fn app_notes(ui: &mut Ui, id: &str) {
     let mut head = a.cut_top(HEADER);
     let name = ui.st.app_name(id);
     let ids = ui.st.badges.get(id).map_or(&[][..], Vec::as_slice);
-    ui.icon_button(head.cut_right(30.0).center(28.0, 28.0), g::CLOSE, tr("Close"), Act::Close);
+    ui.icon_button(head.cut_right(30.0).center(28.0, 28.0), g::CLOSE, tr("Hide list"), Act::Close);
+    if ui.st.cfg.alerts.window_switch && !ui.st.windows_on(id, ui.ctx.monitor).is_empty() {
+        ui.icon_button(head.cut_right(32.0).center(28.0, 28.0), g::WINDOW, tr("Switch to windows"), Act::Open(What::Windows(id.into())));
+    }
     if !ids.is_empty() {
         let label = if ids.len() == 1 { tr("Remove notification") } else { tr("Dismiss all") };
         let w = ui.p.measure(label, 13.0, 600) + 22.0;

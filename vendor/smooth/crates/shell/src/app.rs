@@ -575,6 +575,9 @@ impl App {
             }
             Tick::Minute => {
                 self.st.now = util::local_now();
+                let count = self.st.paused_apps.len();
+                self.st.paused_apps.retain(|_, until| *until > util::now());
+                if count != self.st.paused_apps.len() { self.dirty |= topic::VIEW; }
                 self.dirty |= topic::CLOCK | topic::AGENDA;
                 self.power();
                 self.screen_time();
@@ -773,7 +776,11 @@ impl App {
                 }
                 self.after(Tick::Display, 400);
             }
-            Ev::Display => self.after(Tick::Display, 400),
+            Ev::Display => {
+                self.st.mirrored = power::mirrored();
+                self.after(Tick::Look, 0);
+                self.after(Tick::Display, 400);
+            }
             Ev::Resumed => {
                 self.after(Tick::Display, 800);
                 self.after(Tick::Minute, 0);
@@ -1217,6 +1224,7 @@ impl App {
         if monitors.is_empty() { return Err(windows::Win32::Foundation::E_FAIL.into()); }
         let mut screens = Vec::with_capacity(monitors.len());
         let top = crate::overlay::top_monitor(&self.st.cfg.general.top_monitor, &monitors);
+        self.st.mirrored = power::mirrored();
         self.st.displays = monitors.clone();
         self.st.displays.sort_by_key(|m| (m.x, m.y));
         for m in monitors {
@@ -1405,6 +1413,16 @@ impl App {
 
     /// Step aside on screens where something covers everything; let go of the keys during games.
     pub fn look_around(&mut self) {
+        let presenting = self.st.cfg.alerts.hide_in_presentation && (self.st.mirrored || wins::presenting());
+        if self.st.presenting != presenting {
+            self.st.presenting = presenting;
+            if presenting {
+                self.st.banners.clear();
+                self.st.toast = None;
+                self.st.code = None;
+            }
+            self.dirty |= topic::NOTES | topic::PILL | topic::TOP;
+        }
         let front = wins::foreground();
         let mut covered: Vec<isize> = vec![];
         let mut top_changed = false;
@@ -1826,7 +1844,7 @@ impl App {
         if self.st.cfg.alerts.codes && !self.st.private_note(&n) {
             if let Some(d) = smooth_core::codes::find(&format!("{}\n{}", n.title, n.body)) {
                 let from = if n.title.is_empty() { n.app.clone() } else { n.title.clone() };
-                self.keep(StashKind::Code { code: d.clone(), from: from.clone() });
+                if self.st.cfg.alerts.keep_codes { self.keep(StashKind::Code { code: d.clone(), from: from.clone() }); }
                 self.st.code = Some(Code { id: n.id, source: n.aumid, digits: d, from, copied: false, until: Instant::now() + CODE });
                 self.dirty |= topic::PILL;
                 return;
@@ -2012,6 +2030,7 @@ impl App {
             let _ = self.to.net.send(net::Cmd::Indicators(now.bar.show_vpn, now.bar.show_proxy));
         }
         if was.alerts != now.alerts {
+            if !now.alerts.pause_apps { self.st.paused_apps.clear(); }
             if !now.alerts.codes || self.st.quiet() || was.alerts.private != now.alerts.private || was.alerts.muted != now.alerts.muted {
                 self.st.code = None;
             }

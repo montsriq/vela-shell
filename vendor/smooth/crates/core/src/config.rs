@@ -173,6 +173,7 @@ pub struct General {
     pub welcomed: bool,
     /// Ask GitHub for new versions.
     pub updates: bool,
+    pub direct_updates: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -286,6 +287,13 @@ pub struct Tools {
 #[serde(default)]
 pub struct Alerts {
     pub do_not_disturb: bool,
+    pub prevent_return: bool,
+    pub group_senders: bool,
+    pub pause_apps: bool,
+    pub hide_in_presentation: bool,
+    pub window_switch: bool,
+    pub keep_codes: bool,
+    pub hide_instead: bool,
     pub in_pill: bool,
     pub placement: Option<Destination>,
     pub monitor: String,
@@ -361,7 +369,7 @@ impl Default for General {
             clock: Clock::Auto,
             week_starts_monday: true,
             welcomed: false,
-            updates: true,
+            updates: true, direct_updates: true,
         }
     }
 }
@@ -428,7 +436,9 @@ impl Alerts {
 }
 impl Default for Alerts {
     fn default() -> Self {
-        Self { do_not_disturb: false, in_pill: false, placement: None, monitor: String::new(), corner: Corner::default(), badges: true,
+        Self { do_not_disturb: false, prevent_return: true, group_senders: true, pause_apps: true,
+            hide_in_presentation: true, window_switch: true, keep_codes: false, hide_instead: false,
+            in_pill: false, placement: None, monitor: String::new(), corner: Corner::default(), badges: true,
             max_popup: false, banner_apps: vec!["Telegram.TelegramDesktop".into(), "Chrome".into(), "MSEdge".into()],
             codes: false, seconds: 6, agents: Agents::Off, shots: true, muted: vec![], no_badge: vec![], private: vec![] }
     }

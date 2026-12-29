@@ -106,7 +106,7 @@ pub fn topics(w: &What) -> u32 {
         What::Switcher => VIEW | ICONS | EDIT,
         What::Quick(_) => SOUND | NET | POWER | TRAY | ICONS | VIEW | EDIT | TIMER,
         What::Weather => WEATHER,
-        What::Windows(_) => APPS | ICONS | PLAYERS | MEDIA,
+        What::Windows(_) => APPS | ICONS | PLAYERS | MEDIA | NOTES,
         What::AppNotes(_) => NOTES | ICONS | CLOCK | APPS,
         What::Carried(_) => APPS | ICONS,
         What::Menu(_) => VIEW,

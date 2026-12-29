@@ -44,7 +44,7 @@ impl State {
     }
 
     pub fn quiet(&self) -> bool {
-        self.cfg.alerts.do_not_disturb || self.timer.as_ref().is_some_and(|t| t.focus && t.paused.is_none())
+        (self.cfg.alerts.hide_in_presentation && self.presenting) || self.cfg.alerts.do_not_disturb || self.timer.as_ref().is_some_and(|t| t.focus && t.paused.is_none())
     }
 
     pub fn can_interrupt(&self, n: &os::notify::Note) -> bool {
@@ -66,6 +66,45 @@ mod tests {
 
     fn toast(id: u32) -> Toast {
         Toast { note: message(id), until: Instant::now() + Duration::from_secs(6), to: To::Sender }
+    }
+
+    #[test]
+    fn stale_snapshot_does_not_restore_dismissed_notes() {
+        let mut st = state();
+        st.replace_windows_notes(vec![message(1), message(2)]);
+        st.dismiss_notes(&[1]);
+        st.replace_windows_notes(vec![message(1), message(2)]);
+        assert_eq!(st.notes.len(), 1);
+        assert_eq!(st.notes[0].id, 2);
+        let mut next = message(1);
+        next.at += 1;
+        st.replace_windows_notes(vec![next]);
+        assert_eq!(st.notes.len(), 1);
+        st.dismiss_notes(&[1]);
+        st.replace_windows_notes(vec![]);
+        st.replace_windows_notes(vec![message(1)]);
+        assert_eq!(st.notes.len(), 1);
+    }
+
+    #[test]
+    fn pause_keeps_badge_and_presentation_hides_contents() {
+        let mut st = state();
+        let n = message(7);
+        st.notice_display = Some(1);
+        let id = st.sender(&n);
+        st.paused_apps.insert(id.clone(), os::util::now() + 900);
+        st.replace_windows_notes(vec![n.clone()]);
+        st.refresh_badges();
+        assert_eq!(st.badges.get(&id), Some(&vec![7]));
+        assert!(!st.can_interrupt(&n));
+        st.paused_apps.insert(id, 1);
+        assert!(st.can_interrupt(&n));
+        st.presenting = true;
+        assert!(!st.can_interrupt(&n));
+        assert!(st.preview_note(&n).title.is_empty());
+        st.cfg.alerts.hide_in_presentation = false;
+        assert!(st.can_interrupt(&n));
+        assert_eq!(st.preview_note(&n).title, n.title);
     }
 
     #[test]

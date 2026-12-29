@@ -9,6 +9,7 @@ pub(super) fn applications(l: &mut List) {
         let id = st.notification_source(raw, "");
         apps.entry(id.clone()).or_insert_with(|| st.app_name(&id));
     }
+    for id in st.paused_apps.keys() { apps.insert(id.clone(), st.app_name(id)); }
     if a.max_popup { apps.insert(st.notification_source(MAX_LOCAL, "MAX"), "MAX".into()); }
     for n in &st.notes {
         let id = st.sender(n);
@@ -22,7 +23,18 @@ pub(super) fn applications(l: &mut List) {
     let labels = [tr("Card"), tr("Badge"), tr("Text")];
     let col = 104.0;
     for (id, name) in apps {
-        let Some(mut row) = l.row(&name, "", 3.0 * col) else { continue };
+        let row = l.row(&name, "", 3.0 * col);
+        if a.pause_apps {
+            if st.paused_apps.contains_key(&id) {
+                l.button(tr("Pause banners"), "", tr("Resume banners"), Act::PauseApp(id.clone(), 0));
+            } else if let Some(mut buttons) = l.row(tr("Pause banners"), "", 3.0 * col) {
+                for (title, secs) in [(tr("Until tomorrow"), -1), (tr("1 hour"), 3600), (tr("15 min"), 900)] {
+                    let r = buttons.cut_right(col).center(col - 6.0, 32.0);
+                    l.ui.button(r, None, title, Kind::Quiet, Act::PauseApp(id.clone(), secs)).detail = name.clone();
+                }
+            }
+        }
+        let Some(mut row) = row else { continue };
         for (i, ids) in [&a.muted, &a.no_badge, &a.private].into_iter().enumerate().rev() {
             let r = row.cut_right(col);
             let aliases: Vec<_> = ids.iter().filter(|key| st.notification_source(key, "") == id).cloned().collect();

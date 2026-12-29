@@ -17,33 +17,57 @@ mod manifest;
 const KEY: &str = include_str!("../../../../../packaging/vela.pub");
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
-fn signed_release(r: &release::Release, data: &[u8], signature: &str, key: &str) -> bool {
-    manifest::verify(data, signature, key).is_ok_and(|m| {
-        m.version == format!("v{}", r.version) && m.files == [(r.sum.clone(), FILE.to_owned())]
-    })
+fn direct_release(data: &[u8], signature: &str, key: &str) -> Result<(Version, String)> {
+    let m = manifest::verify(data, signature, key).map_err(|_| "Invalid manifest signature")?;
+    let version = Version::parse(&m.version).ok_or("Invalid stable version")?;
+    let [(hash, name)] = m.files.as_slice() else { return Err("Invalid file list".into()); };
+    if m.version != format!("v{version}") || name != FILE { return Err("Invalid tag or file".into()); }
+    Ok((version, hash.clone()))
+}
+
+fn download(verify_only: bool, api: Option<Release>) -> Result<Option<(Version, String, Vec<u8>)>> {
+    let repo = format!("https://github.com/{REPO}/releases");
+    let base = match &api {
+        Some(r) if !verify_only && r.version <= Version::own() => return Ok(None),
+        Some(r) => format!("{repo}/download/v{}", r.version),
+        None => format!("{repo}/latest/download"),
+    };
+    let text = web::fetch(&format!("{base}/manifest.txt"), 4096, |_| {})?;
+    let sig = web::fetch(&format!("{base}/manifest.sig"), 256, |_| {})?;
+    let (version, hash) = direct_release(&text, std::str::from_utf8(&sig)?, KEY)?;
+    if api.as_ref().is_some_and(|r| r.version != version || r.sum != hash) {
+        return Err("Inconsistent release metadata".into());
+    }
+    if !verify_only && version <= Version::own() { return Ok(None); }
+    // Файл привязан к подписанному тегу, даже если latest уже изменился.
+    let url = format!("{repo}/download/v{version}/{FILE}");
+    let size = api.as_ref().map_or(release::LARGEST, |r| r.size);
+    let exe = web::fetch(&url, size as usize, |_| {})?;
+    if api.is_some_and(|r| r.size != exe.len() as u64) || manifest::sha256_hex(&exe) != hash {
+        return Err("Invalid download".into());
+    }
+    Ok(Some((version, hash, exe)))
 }
 
 pub fn check(verify_only: bool) -> Result<()> {
-    let json = web::get(&format!("https://api.github.com/repos/{REPO}/releases/latest"))?;
-    let r = release::read(&json).ok_or("Invalid stable release")?;
-    if !verify_only && r.version <= Version::own() { return Ok(()); }
-    let base = format!("https://github.com/{REPO}/releases/download/v{}", r.version);
-    let text = web::fetch(&format!("{base}/manifest.txt"), 4096, |_| {})?;
-    let sig = web::fetch(&format!("{base}/manifest.sig"), 256, |_| {})?;
-    if !signed_release(&r, &text, std::str::from_utf8(&sig)?, KEY) { return Err("Invalid signature or tag".into()); }
-    let exe = web::fetch(&r.url, r.size as usize, |_| {})?;
-    if exe.len() as u64 != r.size || manifest::sha256_hex(&exe) != r.sum { return Err("Invalid download".into()); }
+    let api = match web::get(&format!("https://api.github.com/repos/{REPO}/releases/latest")) {
+        Ok(json) => Some(release::read(&json).ok_or("Invalid stable release")?),
+        Err(_) if smooth_core::config::Config::load(&util::data_dir().join("config.toml")).general.direct_updates => None,
+        Err(e) => return Err(e.into()),
+    };
+    let Some((version, sum, exe)) = download(verify_only, api)? else { return Ok(()); };
+    let size = exe.len() as u64;
     if verify_only { return Ok(()); }
     let dir = util::data_dir().join("updates");
     fs::create_dir_all(&dir)?;
-    let path = dir.join(format!("VelaShell-{}-{}.exe", r.version, util::now()));
+    let path = dir.join(format!("VelaShell-{version}-{}.exe", util::now()));
     OpenOptions::new().create_new(true).write(true).open(&path)?.write_all(&exe)?;
     drop(exe);
     // Удерживаем файл без доступа на запись и удаление от повторной проверки до запуска.
     let mut lock = OpenOptions::new().read(true).share_mode(1).open(&path)?;
     let mut bytes = vec![];
-    Read::by_ref(&mut lock).take(r.size + 1).read_to_end(&mut bytes)?;
-    if manifest::sha256_hex(&bytes) != r.sum { return Err("Installer changed".into()); }
+    Read::by_ref(&mut lock).take(size + 1).read_to_end(&mut bytes)?;
+    if manifest::sha256_hex(&bytes) != sum { return Err("Installer changed".into()); }
     if !smooth_core::config::Config::load(&util::data_dir().join("config.toml")).general.updates { return Ok(()); }
     Command::new(&path).current_dir(&dir)
         .args(["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/VELAUPDATE=1"]).spawn()?;
@@ -60,9 +84,9 @@ pub fn installed() -> Release {
     Release {
         version,
         notes: vec![
-            Note::Item(tr("Hover over the app icon or its badge to see notifications.").into()),
-            Note::Item(tr("Dismiss one notification or clear the list for that app.").into()),
-            Note::Item(tr("Window previews return when the list is empty.").into()),
+            Note::Item(tr("Pause app banners for 15 minutes, an hour or until tomorrow.").into()),
+            Note::Item(tr("Open window previews from an app's notification list.").into()),
+            Note::Item(tr("Verified direct downloads are available if the GitHub API fails.").into()),
             Note::Item(tr("Reopen these notes any time in Settings → About.").into()),
         ],
         page: format!("https://github.com/{REPO}/releases/tag/v{version}"),
@@ -74,7 +98,7 @@ pub fn notice(seconds: u32) -> Toast {
     let note = smooth_platform::notify::Note {
         id: 0, app: smooth_core::APP.into(), aumid: String::new(),
         title: tr("Vela Shell {} installed").replace("{}", &Version::own().to_string()),
-        body: tr("Notifications on hover").into(),
+        body: tr("Notifications and updates").into(),
         at: util::now(), face: None, link: None,
     };
     Toast { note, until: Instant::now() + Duration::from_secs(seconds as u64), to: To::Update }
@@ -144,9 +168,16 @@ mod tests {
             url: String::new(), api: String::new(), page: String::new() };
         let data = format!("winrust-manifest 1\nversion v2.0.0\n{} {FILE}\n", r.sum);
         let sig = manifest::hex(&k.sign(data.as_bytes()).to_bytes());
-        let ok = |r: &release::Release| signed_release(r, data.as_bytes(), &sig, &key);
+        let ok = |r: &release::Release| direct_release(data.as_bytes(), &sig, &key).is_ok_and(|(v, sum)| r.version == v && r.sum == sum);
         assert!(ok(&r));
-        assert!(!signed_release(&r, data.as_bytes(), &sig, KEY));
+        let (version, hash) = direct_release(data.as_bytes(), &sig, &key).unwrap();
+        assert_eq!((version, hash), (r.version, r.sum.clone()));
+        assert!(direct_release(data.as_bytes(), &sig, KEY).is_err());
+        for body in [data.replace(FILE, "other.exe"), data.replace("v2.0.0", "v2.0.0-beta"),
+                     format!("{data}{} extra.exe\n", r.sum)] {
+            let signature = manifest::hex(&k.sign(body.as_bytes()).to_bytes());
+            assert!(direct_release(body.as_bytes(), &signature, &key).is_err());
+        }
         r.version = Version(3, 0, 0);
         assert!(!ok(&r));
         r.version = Version(2, 0, 0);

@@ -163,14 +163,28 @@ fn external(m: isize, set: Option<f32>) -> Option<f32> {
 fn built_in(t: DISPLAYCONFIG_VIDEO_OUTPUT_TECHNOLOGY) -> bool {
     [DISPLAYCONFIG_OUTPUT_TECHNOLOGY_INTERNAL, DISPLAYCONFIG_OUTPUT_TECHNOLOGY_LVDS, DISPLAYCONFIG_OUTPUT_TECHNOLOGY_DISPLAYPORT_EMBEDDED, DISPLAYCONFIG_OUTPUT_TECHNOLOGY_UDI_EMBEDDED].contains(&t)
 }
-/// The names (`\\.\DISPLAY1`) of the screens in use that are built in. `None` when Windows does not say.
-fn built_in_names() -> Option<Vec<String>> {
+fn active_paths() -> Option<Vec<DISPLAYCONFIG_PATH_INFO>> {
     unsafe {
         let (mut np, mut nm) = (0, 0);
         GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &mut np, &mut nm).ok().ok()?;
         let (mut paths, mut modes) = (vec![DISPLAYCONFIG_PATH_INFO::default(); np as usize], vec![DISPLAYCONFIG_MODE_INFO::default(); nm as usize]);
         QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, &mut np, paths.as_mut_ptr(), &mut nm, modes.as_mut_ptr(), None).ok().ok()?;
         paths.truncate(np as usize);
+        Some(paths)
+    }
+}
+
+// Дублирование экрана — два выхода одного источника одного адаптера.
+pub fn mirrored() -> bool {
+    let Some(paths) = active_paths() else { return false; };
+    paths.iter().enumerate().any(|(i, a)| paths[..i].iter().any(|b| {
+        a.sourceInfo.adapterId == b.sourceInfo.adapterId && a.sourceInfo.id == b.sourceInfo.id
+    }))
+}
+
+fn built_in_names() -> Option<Vec<String>> {
+    let paths = active_paths()?;
+    unsafe {
         let mut out = vec![];
         for p in paths.iter().filter(|p| built_in(p.targetInfo.outputTechnology)) {
             let mut n = DISPLAYCONFIG_SOURCE_DEVICE_NAME::default();

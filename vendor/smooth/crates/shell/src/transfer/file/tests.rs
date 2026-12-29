@@ -6,6 +6,12 @@ fn notification_rules_and_pinned_island_survive_transfer() {
     let mut pc = Config::default();
     pc.general.top_hide_maximized = false;
     pc.general.top_over_fullscreen = true;
+    pc.alerts.prevent_return = false;
+    pc.alerts.group_senders = false;
+    pc.alerts.pause_apps = false;
+    pc.alerts.window_switch = false;
+    pc.alerts.hide_in_presentation = false;
+    pc.alerts.hide_instead = true;
     pc.alerts.no_badge.push("Mail".into());
     pc.alerts.private.push("Chat".into());
     pc.alerts.muted.push("Game".into());

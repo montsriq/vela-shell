@@ -59,7 +59,7 @@ impl App {
                     self.st.banners.retain(|t| t.to != To::Update);
                     self.dirty |= topic::NOTES | topic::UPDATE;
                 }
-                let from = matches!(w, What::Windows(_)).then_some(at.from);
+                let from = matches!(w, What::Windows(_) | What::AppNotes(_)).then_some(at.from);
                 self.open(w, Some(at.monitor), from)
             }
             Act::Toggle(w) => {
@@ -261,7 +261,13 @@ impl App {
             }
             Act::NoteOpen(id) => {
                 let note = self.st.notes.iter().find(|n| n.id == id).or(self.st.toast.as_ref().map(|t| &t.note).filter(|n| n.id == id)).cloned();
-                self.dismiss(vec![id]);
+                if self.st.cfg.alerts.hide_instead {
+                    self.st.banners.retain(|t| t.note.id != id);
+                    if self.st.toast.as_ref().is_some_and(|t| t.note.id == id) { self.st.toast = None; }
+                    self.dirty |= topic::NOTES;
+                } else {
+                    self.dismiss(vec![id]);
+                }
                 match note {
                     Some(notify::Note { link: Some(l), .. }) => self.act(Act::Url(l), at),
                     Some(n) if !n.aumid.is_empty() => self.show(&self.st.sender(&n)),
@@ -270,9 +276,23 @@ impl App {
             }
             Act::NoteDismiss(id) => self.dismiss(vec![id]),
             Act::AppNotesClear(ids) => self.dismiss(ids),
+            Act::PauseApp(id, seconds) => {
+                if seconds == 0 {
+                    self.st.paused_apps.remove(&id);
+                } else {
+                    let delay = if seconds < 0 { 86400 - util::local_now().rem_euclid(86400) } else { seconds };
+                    self.st.paused_apps.insert(id.clone(), util::now() + delay);
+                    let ids: Vec<_> = self.st.notes.iter().filter(|n| self.st.sender(n) == id).map(|n| n.id).collect();
+                    self.st.banners.retain(|t| !ids.contains(&t.note.id));
+                    if self.st.toast.as_ref().is_some_and(|t| ids.contains(&t.note.id)) { self.st.toast = None; }
+                    if self.st.code.as_ref().is_some_and(|c| ids.contains(&c.id)) { self.st.code = None; }
+                }
+                self.dirty |= topic::NOTES | topic::VIEW;
+            }
             Act::NotesClear => {
                 let _ = self.to.notes.send(notify::Cmd::Clear);
-                self.st.notes.clear();
+                let ids = self.st.notes.iter().map(|n| n.id).collect::<Vec<_>>();
+                self.st.dismiss_notes(&ids);
                 self.st.banners.clear();
                 self.st.code = None;
                 self.st.toast = None;

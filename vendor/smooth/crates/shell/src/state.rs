@@ -202,6 +202,7 @@ pub enum Act {
     Agent(String),
     NoteDismiss(u32),
     AppNotesClear(Vec<u32>),
+    PauseApp(String, i64),
     NotesClear,
     CopyCode,
     Day(Date),
@@ -395,6 +396,10 @@ pub struct State {
     pub top: Vec<os::stats::Process>,
 
     pub notes: Vec<os::notify::Note>,
+    dismissed: HashSet<(u32, String, i64)>,
+    pub paused_apps: HashMap<String, i64>,
+    pub presenting: bool,
+    pub mirrored: bool,
     next_local: u32,
     pub badges: HashMap<String, Vec<u32>>,
     pub displays: Vec<os::util::Monitor>,
@@ -497,6 +502,10 @@ impl State {
             traffic: Default::default(),
             top: vec![],
             notes: vec![],
+            dismissed: HashSet::new(),
+            paused_apps: HashMap::new(),
+            presenting: false,
+            mirrored: false,
             next_local: u32::MAX,
             badges: HashMap::new(),
             displays: vec![],
@@ -714,6 +723,11 @@ impl State {
         true
     }
     pub fn replace_windows_notes(&mut self, mut notes: Vec<os::notify::Note>) {
+        if !self.cfg.alerts.prevent_return { self.dismissed.clear(); }
+        if !self.dismissed.is_empty() {
+            self.dismissed.retain(|(id, source, at)| notes.iter().any(|n| n.id == *id && n.aumid == *source && n.at == *at));
+            notes.retain(|n| !self.dismissed.contains(&(n.id, n.aumid.clone(), n.at)));
+        }
         // Локальные карточки не входят в снимок Windows и не должны попасть в RemoveNotification.
         self.notes.retain(|n| n.aumid == MAX_LOCAL && !notes.iter().any(|other| other.id == n.id));
         if !self.notes.is_empty() {
@@ -728,9 +742,10 @@ impl State {
     }
     pub fn card_allowed(&self, n: &os::notify::Note) -> bool {
         !self.has_alert_rule(&self.cfg.alerts.muted, n)
+            && !(self.cfg.alerts.pause_apps && self.paused_apps.get(&self.sender(n)).is_some_and(|until| *until > os::util::now()))
     }
     pub fn private_note(&self, n: &os::notify::Note) -> bool {
-        self.has_alert_rule(&self.cfg.alerts.private, n)
+        (self.cfg.alerts.hide_in_presentation && self.presenting) || self.has_alert_rule(&self.cfg.alerts.private, n)
     }
     pub fn preview_note<'a>(&self, n: &'a os::notify::Note) -> std::borrow::Cow<'a, os::notify::Note> {
         if !self.private_note(n) { return std::borrow::Cow::Borrowed(n); }
@@ -753,6 +768,10 @@ impl State {
         }
     }
     pub fn dismiss_notes(&mut self, ids: &[u32]) {
+        if self.cfg.alerts.prevent_return {
+            self.dismissed.extend(self.notes.iter().filter(|n| n.aumid != MAX_LOCAL && ids.contains(&n.id))
+                .map(|n| (n.id, n.aumid.clone(), n.at)));
+        }
         self.notes.retain(|n| !ids.contains(&n.id));
         if self.code.as_ref().is_some_and(|c| ids.contains(&c.id)) { self.code = None; }
         self.banners.retain(|t| !ids.contains(&t.note.id));

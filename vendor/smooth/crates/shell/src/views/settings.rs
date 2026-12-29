@@ -394,6 +394,15 @@ fn rows(l: &mut List, p: Page) {
             l.pick(tr("For how long"), "", picks!(cfg.alerts.seconds, alerts.seconds; tr("4 s") => 4, tr("6 s") => 6, tr("10 s") => 10, tr("20 s") => 20));
             l.toggle(tr("Offer login codes"), tr("A code from a message is one click from the clipboard"), cfg.alerts.codes, |c| c.alerts.codes ^= true);
             l.toggle(tr("Screenshots"), tr("They wait in the pill for a moment, to be dragged where you need them"), cfg.alerts.shots, |c| c.alerts.shots ^= true);
+            l.toggle(tr("Prevent returning notifications"), tr("Ignore old entries while Windows catches up"), cfg.alerts.prevent_return, |c| c.alerts.prevent_return ^= true);
+            l.toggle(tr("Group by sender"), tr("Keep messages together in the app list"), cfg.alerts.group_senders, |c| c.alerts.group_senders ^= true);
+            l.toggle(tr("App pauses"), tr("Pause banners until you resume or exit Vela"), cfg.alerts.pause_apps, |c| c.alerts.pause_apps ^= true);
+            l.toggle(tr("Presentation privacy"), tr("While mirroring displays or using Windows presentation mode"), cfg.alerts.hide_in_presentation, |c| c.alerts.hide_in_presentation ^= true);
+            l.toggle(tr("Switch to windows"), tr("Show window previews from the notification list"), cfg.alerts.window_switch, |c| c.alerts.window_switch ^= true);
+            l.toggle(tr("Keep opened messages"), tr("Only remove messages with the dismiss button"), cfg.alerts.hide_instead, |c| c.alerts.hide_instead ^= true);
+            if cfg.alerts.codes {
+                l.toggle(tr("Save login codes in history"), tr("Store detected codes on this computer"), cfg.alerts.keep_codes, |c| c.alerts.keep_codes ^= true);
+            }
             l.section(tr("From other programs"));
             alerts::applications(l);
             if st.notes_denied {
@@ -543,6 +552,9 @@ fn rows(l: &mut List, p: Page) {
             l.section(smooth_core::APP);
             l.button(&format!("{} {}", tr("Version"), Version::own()), "Vela Shell · Smooth + WinRust", tr("What's new"), Act::Open(What::Update));
             l.toggle(tr("Automatic updates"), tr("Install signed stable releases from GitHub"), cfg.general.updates, |c| c.general.updates ^= true);
+            if cfg.general.updates {
+                l.toggle(tr("Direct download fallback"), tr("Use signed releases if the GitHub API is unavailable"), cfg.general.direct_updates, |c| c.general.direct_updates ^= true);
+            }
             l.button("GitHub", "montsriq/vela-shell", tr("Open"), Act::Url("https://github.com/montsriq/vela-shell/releases".into()));
             l.note(tr("Free software under the GPL 3.0 licence. An independent project, not connected with Microsoft."));
             l.button(tr("Quit"), tr("The Windows taskbar comes back at once"), tr("Quit"), Act::Quit);
