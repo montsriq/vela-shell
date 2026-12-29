@@ -44,6 +44,7 @@ pub enum Cmd {
     ToggleMute,
     Device(String),
     Session(String, f32),
+    AppStep(String, isize, i32),
     SessionMute(String, bool),
     /// Keep the per-app list fresh; only while someone is looking at it.
     Watch(bool),
@@ -147,8 +148,21 @@ fn sessions(d: &IMMDevice) -> Vec<Session> {
     out
 }
 
+fn app_step(v: f32, muted: bool, steps: i32) -> f32 {
+    let base = if muted { 0.0 } else { (v * 100.0).round() };
+    (base + steps as f32).clamp(0.0, 100.0) / 100.0
+}
+
+#[test]
+fn app_wheel_respects_mute_and_bounds() {
+    assert_eq!(app_step(0.95, true, -2), 0.0);
+    assert_eq!(app_step(0.95, true, 2), 0.02);
+    assert_eq!(app_step(0.99, false, 2), 1.0);
+    assert_eq!(app_step(0.5, false, -2), 0.48);
+}
+
 /// Runs until the sender is dropped.
-pub fn start(post: Post<Sound>) -> Sender<Cmd> {
+pub fn start(post: Post<Sound>, changed: Post<(String, isize, f32)>) -> Sender<Cmd> {
     let (tx, rx) = channel();
     let own = tx.clone();
     crate::util::thread("sound", move || unsafe {
@@ -191,6 +205,17 @@ pub fn start(post: Post<Sound>) -> Sender<Cmd> {
                     Cmd::ToggleMute => {
                         let m = v.GetMute().is_ok_and(|m| m.as_bool());
                         let _ = v.SetMute(!m, std::ptr::null());
+                    }
+                    Cmd::AppStep(exe, monitor, steps) if !exe.is_empty() => {
+                        let mut level = None;
+                        for (_, s, _) in controls(d).unwrap_or_default().iter().filter(|c| c.2.eq_ignore_ascii_case(exe)) {
+                            let Ok(v) = s.GetMasterVolume() else { continue };
+                            let Ok(mute) = s.GetMute() else { continue };
+                            let x = *level.get_or_insert_with(|| app_step(v, mute.as_bool(), *steps));
+                            if s.SetMasterVolume(x, std::ptr::null()).is_ok() && s.SetMute(x == 0.0, std::ptr::null()).is_ok() {
+                                changed((exe.clone(), *monitor, x));
+                            }
+                        }
                     }
                     Cmd::Session(exe, x) => {
                         for (_, s, _) in controls(d).unwrap_or_default().iter().filter(|c| c.2 == *exe) {
@@ -244,6 +269,7 @@ pub fn start(post: Post<Sound>) -> Sender<Cmd> {
                     (_, Cmd::Refresh) => {}
                     (Cmd::Refresh, _) | (Cmd::Volume(_), Cmd::Volume(_)) => next = c,
                     (Cmd::Session(a, _), Cmd::Session(b, _)) if a == b => next = c,
+                    (Cmd::AppStep(a,m,x), Cmd::AppStep(b,n,y)) if a == b && m == n => next = Cmd::AppStep(a.clone(), *m, x+y),
                     (Cmd::Step(a), Cmd::Step(b)) => next = Cmd::Step(a + b),
                     _ => {
                         kept = Some(c);

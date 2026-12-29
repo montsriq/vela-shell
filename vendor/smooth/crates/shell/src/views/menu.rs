@@ -34,6 +34,32 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
         Menu::Layouts(target, layouts) => layouts.iter().map(|(id, name)| {
             i(if *id == st.layout_id { g::CHECK } else { g::KEYBOARD }, name, Act::Layout(*target, *id))
         }).collect(),
+        Menu::PinGroup(n) => st.tasks.iter().filter(|t| t.pinned && st.group_id(&t.id) == Some(*n))
+            .map(|t| i(g::WINDOW, &st.app_name(&t.id), Act::App(t.id.clone()))).collect(),
+        Menu::DockOptions(id) => {
+            let mut v = vec![];
+            let mark = |on| if on { g::CHECK } else { g::FOLDER };
+            if st.cfg.bar.groups && st.pins().contains(id) {
+                for n in 0..=3 {
+                    let key = id.clone();
+                    let name = if n == 0 { tr("Outside groups").into() } else { format!("{} {n}", tr("Group")) };
+                    v.push(i(mark(st.group_id(id).unwrap_or(0) == n), &name, Act::Set(std::rc::Rc::new(move |c| {
+                        if n == 0 { c.bar.group.remove(&key); } else { c.bar.group.insert(key.clone(), n); }
+                    }))));
+                }
+            }
+            if st.cfg.bar.per_app_hide {
+                if !v.is_empty() { v.push(None); }
+                for (value, label) in [(None, tr("Use bar settings")), (Some(true), tr("Hide while active")), (Some(false), tr("Keep visible"))] {
+                    let key = id.clone();
+                    let icon = if st.cfg.bar.hide_for.get(id).copied() == value { g::CHECK } else { g::SCREEN };
+                    v.push(i(icon, label, Act::Set(std::rc::Rc::new(move |c| {
+                        if let Some(hide) = value { c.bar.hide_for.insert(key.clone(), hide); } else { c.bar.hide_for.remove(&key); }
+                    }))));
+                }
+            }
+            v
+        }
         Menu::App(id) => {
             let t = st.tasks.iter().find(|t| t.id == *id);
             let windows = st.windows_on(id, monitor).len();
@@ -49,6 +75,12 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
                 v.push(i(g::SHIELD, tr("Run as administrator"), Act::Admin(id.clone())));
             }
             v.extend(search::place(st, id).map(|(glyph, label, act)| i(glyph, label, act)));
+            if st.cfg.bar.move_next && st.next_display(id, monitor).is_some() {
+                v.push(i(g::SCREEN, tr("Move to next display"), Act::NextDisplay(id.clone())));
+            }
+            if st.cfg.bar.per_app_hide || st.cfg.bar.groups && t.is_some_and(|t| t.pinned) {
+                v.push(i(g::APPS, tr("Dock actions"), Act::Open(What::Menu(Menu::DockOptions(id.clone())))));
+            }
             if windows > 1 {
                 // The way to them without a mouse to hover with.
                 v.push(i(g::APPS, tr("All windows"), Act::Windows(id.clone())));
@@ -169,7 +201,10 @@ pub fn draw(ui: &mut Ui, m: &Menu) {
             ui.text(&i.label, r.inset(11.0, 0.0), 13.0, 600, c.text);
             continue;
         }
-        ui.spot(r, &i.label, 11.0, i.act);
+        let s = ui.spot(r, &i.label, 11.0, i.act);
+        if let Act::App(id) = &s.act {
+            s.alt = Act::Open(What::Menu(Menu::App(id.clone())));
+        }
         let mut q = r.inset(11.0, 0.0);
         let col = if i.bad { c.bad } else { c.text };
         ui.p.icon(i.glyph, q.cut_left(16.0), 14.0, if i.bad { c.bad } else { c.dim });

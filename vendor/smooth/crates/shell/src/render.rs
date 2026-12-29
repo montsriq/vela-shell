@@ -291,6 +291,15 @@ pub(crate) fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         "sound" => What::Quick(Quick::Sound),
         "power" => What::Quick(Quick::Power),
         "weather" => What::Weather,
+        "music-settings" => {
+            st.cfg.home.allow_music = true;
+            st.cfg.home.block_music = true;
+            What::Settings(Page::Home)
+        }
+        "dock-options" => {
+            st.cfg.bar.pins = Some(vec!["Notes".into()]);
+            What::Menu(Menu::DockOptions("Notes".into()))
+        }
         "menu" => What::Menu(Menu::App("Notes".into())),
         "menu-start" => What::Menu(Menu::StartApp("Notes".into())),
         "menu-uninstall" => What::Menu(Menu::Uninstall("Notes".into())),
@@ -322,6 +331,18 @@ pub(crate) fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                             remaining: if mode.contains("waiting") { "5 ч 84%   Неделя 60%" } else { "Неделя 60%" }.into(),
                         });
                         (!mode.starts_with("compact")).then_some(Card::Codex)
+                    }
+                    "strip" | "stripsmall" => {
+                        st.cfg.general.top_devices = true;
+                        st.cfg.general.top_downloads = true;
+                        st.net.devices = vec![os::net::Bluetooth { name:"Headphones".into(), battery:Some(82), connected:true }];
+                        st.download_bytes = 180_000_000;
+                        st.in_use.microphone = vec!["Telegram".into()];
+                        st.mic_since = Some(std::time::Instant::now() - std::time::Duration::from_secs(188));
+                        st.todos[0].pinned = true;
+                        st.todos[0].text = "Отправить чертежи".into();
+                        st.net.devices[0].name = "Наушники".into();
+                        (mode == "strip").then_some(Card::Time)
                     }
                     "idle" => {
                         st.track = None;
@@ -808,10 +829,10 @@ pub(crate) fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> Sta
         st.stash.push(k, utc - t, None);
     }
     st.stash.items[1].pinned = true;
-    st.todos = [("Send the invoice", false), ("Water the plants", false), ("Book train tickets", true)].iter().map(|t| Todo { text: t.0.into(), done: t.1, day }).collect();
+    st.todos = [("Send the invoice", false), ("Water the plants", false), ("Book train tickets", true)].iter().map(|t| Todo { pinned: false, text: t.0.into(), done: t.1, day }).collect();
     let ev = |t: &str, place: &str, d: i64, m: i64, len: i64| Event { title: t.into(), place: place.into(), start: day.add(d).at(m), end: day.add(d).at(m + len), all_day: false };
     st.events = vec![ev("Design review", "Small room", 0, 990, 45), ev("Dinner with Ola", "", 0, 1140, 90), ev("Dentist", "", 2, 600, 30), ev("Release day", "", 4, 540, 60)];
-    st.own = vec![OwnEvent { title: "Call the bank".into(), start: day.at(17 * 60 + 30) }];
+    st.own = vec![OwnEvent { pinned: false, title: "Call the bank".into(), start: day.at(17 * 60 + 30) }];
     st.weather = Some(Weather {
         temp: 17.0,
         feels: 15.4,

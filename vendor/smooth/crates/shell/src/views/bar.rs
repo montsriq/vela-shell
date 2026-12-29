@@ -479,6 +479,15 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
         s.alt = Act::Open(What::Menu(Menu::Power));
         s.pic = Some(START.into());
     });
+    for n in st.groups_on(ctx.monitor) {
+        f.add(SLOT, |ui, r| {
+            let label = format!("{} {n}", tr("Group"));
+            let mut slot = r.center(32.0, 30.0);
+            ui.p.icon(g::FOLDER, slot.cut_left(20.0), 17.0, c.dim);
+            ui.text(&n.to_string(), slot, 11.0, 600, c.accent);
+            ui.spot(r.center(36.0, 32.0), &label, 11.0, Act::Open(What::Menu(Menu::PinGroup(n)))).tip = Some(label.clone());
+        });
+    }
     let tasks = st.tasks_on(ctx.monitor);
     let n = tasks.len().min(ctx.apps);
     if let Some(tool) = crate::tools::cinema_slot(st, &tasks[..n]) {
@@ -517,7 +526,14 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
                 s.alt = Act::Open(What::Menu(Menu::App(t.id.clone())));
             }
             if !t.windows.is_empty() {
-                let w = if on {
+                let progress = st.cfg.bar.progress.then(|| st.wins.iter()
+                    .filter(|w| t.windows.contains(&w.hwnd) && w.title.contains('%')).find_map(|w| crate::dock::progress(&w.title))).flatten();
+                let w = if let Some((n, _)) = progress {
+                    let track = rect(r.cx() - 13.0, r.bottom() - 6.0, 26.0, 3.4);
+                    ui.p.fill(track, 1.7, c.track);
+                    ui.p.fill(rect(track.x, track.y, (0.26 * n as f32).max(2.0), track.h), 1.7, c.accent);
+                    return;
+                } else if on {
                     16.0
                 } else if t.windows.len() > 1 {
                     9.0
@@ -540,6 +556,12 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
             let alert = tasks[n..].iter().any(|t| st.alert(t));
             ui.p.icon(g::MORE, r, 16.0, if alert { c.warn } else { c.dim });
             ui.spot(r.center(36.0, 32.0), tr("More apps"), 11.0, Act::Toggle(What::Widget(Island::Apps)));
+        });
+    }
+    if st.cfg.bar.desktop {
+        f.add(SLOT, |ui, r| {
+            ui.p.icon(g::SCREEN, r, 16.0, c.dim);
+            ui.spot(r.center(36.0, 32.0), tr("Show desktop"), 11.0, Act::ShowDesktop).tip = Some(tr("Show desktop").into());
         });
     }
     f.gap(5.0);
@@ -734,9 +756,14 @@ fn pill(f: &mut Flow, st: &State, monitor: isize) {
             f.gap(18.0);
         }
         Pill::Volume => {
-            let v = if st.sound.muted { 0.0 } else { st.sound.volume };
             f.gap(16.0);
-            f.icon(volume_glyph(st), 16.0, c.text);
+            let v = if let Some((exe, _, x)) = &st.app_volume {
+                f.add(84.0, |ui, r| ui.text(&st.app_name(exe), r, 13.0, 600, c.text));
+                *x
+            } else {
+                f.icon(volume_glyph(st), 16.0, c.text);
+                if st.sound.muted { 0.0 } else { st.sound.volume }
+            };
             f.gap(12.0);
             f.add(130.0, |ui, r| {
                 let b = rect(r.x, r.cy() - 3.0, r.w, 6.0);

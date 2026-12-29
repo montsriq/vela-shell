@@ -305,6 +305,9 @@ pub fn body(ui: &mut Ui) {
                 }
                 r.cut_left(10.0);
                 ui.icon_button(r.cut_right(30.0).center(26.0, 26.0), g::CLOSE, tr("Delete"), Act::TodoDelete(i));
+                if !t.done && st.cfg.general.top_tasks {
+                    pin(ui, &mut r, t.pinned, Act::PinTodo(i));
+                }
                 ui.text(&t.text, r, 13.0, 400, if t.done { c.faint } else { c.text });
             }
         }
@@ -313,6 +316,11 @@ pub fn body(ui: &mut Ui) {
             ui.button(a.center(170.0, 28.0), None, tr("Clear everything"), Kind::Quiet, Act::NotesClear);
         }
     }
+}
+
+fn pin(ui: &mut Ui, r: &mut Rect, on: bool, act: Act) {
+    let (icon, label) = if on { (g::UNPIN, tr("Unpin")) } else { (g::PIN, tr("Keep")) };
+    ui.icon_button(r.cut_right(30.0).center(26.0, 26.0), icon, label, act).role = Role::Toggle(on);
 }
 
 fn note_row(ui: &mut Ui, mut r: Rect, n: &smooth_platform::notify::Note, preview: bool, dismiss: bool) {
@@ -487,6 +495,9 @@ fn calendar(ui: &mut Ui, mut a: Rect) {
         ui.text(&when, r.cut_left(62.0), 12.5, 600, c.dim);
         if let Some(k) = own {
             ui.icon_button(r.cut_right(32.0).center(26.0, 26.0), g::CLOSE, tr("Delete"), Act::EventDelete(*k));
+            if st.cfg.general.top_tasks && !past {
+                if let Some(e) = st.own.get(*k) { pin(ui, &mut r, e.pinned, Act::PinReminder(*k)); }
+            }
         }
         if i == 3 && list.len() > 4 {
             ui.right(&format!("+{}", list.len() - 4), r.cut_right(34.0).inset(6.0, 0.0), 12.0, 600, c.dim);

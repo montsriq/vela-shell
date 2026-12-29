@@ -70,6 +70,7 @@ pub enum Cmd {
     /// Follow the next app that has something to play.
     Other,
     Players,
+    Sources((String, String)),
     Videos(Option<Vec<String>>),
     Metadata(u64),
     Preview(u64, Button),
@@ -241,7 +242,7 @@ fn read(s: &Session, song: &(String, String, Option<Arc<Pixels>>), sources: usiz
     })
 }
 
-pub fn start(post: Post<Option<Track>>, post_players: Post<Vec<Player>>, ignore_videos: bool) -> Sender<Cmd> {
+pub fn start(post: Post<Option<Track>>, post_players: Post<Vec<Player>>, ignore_videos: bool, mut sources: (String, String)) -> Sender<Cmd> {
     let (tx, rx) = channel();
     let own = tx.clone();
     crate::util::thread("media", move || {
@@ -267,6 +268,10 @@ pub fn start(post: Post<Option<Track>>, post_players: Post<Vec<Player>>, ignore_
         let mut videos = ignore_videos.then(Vec::new);
         let mut all: Vec<Session> = vec![];
         loop {
+            if let Cmd::Sources(lists) = cmd {
+                sources = lists;
+                cmd = Cmd::Sessions;
+            }
             let mut refresh = cmd == Cmd::Sessions;
             if let Cmd::Videos(titles) = &mut cmd {
                 refresh = videos.is_none() && titles.is_some();
@@ -275,7 +280,7 @@ pub fn start(post: Post<Option<Track>>, post_players: Post<Vec<Player>>, ignore_
             }
             if cmd == Cmd::Sessions {
                 all = m.GetSessions().map(|v| v.into_iter().filter(|s| {
-                    s.SourceAppUserModelId().is_ok_and(|id| !codex_source(&id.to_string()))
+                    s.SourceAppUserModelId().is_ok_and(|id| allowed(&id.to_string(), &sources.0, &sources.1))
                 }).collect()).unwrap_or_default();
                 // A stale preview click must never control a replacement session.
                 transports = all
@@ -387,6 +392,15 @@ pub fn start(post: Post<Option<Track>>, post_players: Post<Vec<Player>>, ignore_
     tx
 }
 
+fn allowed(app: &str, allow: &str, block: &str) -> bool {
+    let norm = |s: &str| s.trim().rsplit(['\\','/']).next().unwrap_or("").to_lowercase();
+    let id = norm(app);
+    let matches = |s: &str| norm(s).trim_end_matches(".exe") == id.trim_end_matches(".exe");
+    let list = |s: &str| s.split([',',';']).filter(|v| !v.trim().is_empty()).map(str::to_owned).collect::<Vec<_>>();
+    let permits = list(allow);
+    !codex_source(app) && !list(block).iter().any(|s| matches(s)) && (permits.is_empty() || permits.iter().any(|s| matches(s)))
+}
+
 fn codex_source(app: &str) -> bool {
     let id = app.rsplit(['\\', '/']).next().unwrap_or(app);
     id.eq_ignore_ascii_case("codex.exe") || id.eq_ignore_ascii_case("codex")
@@ -397,6 +411,15 @@ fn playing_key(players: &[Player], current: Option<u64>) -> Option<u64> {
     let mut playing = players.iter().filter(|p| p.playing).map(|p| p.key);
     let first = playing.next()?;
     Some(playing.find(|k| Some(*k) == current).unwrap_or(first))
+}
+
+#[test]
+fn exact_source_lists_preserve_other_filters() {
+    assert!(allowed("Spotify.exe", "spotify, chrome", ""));
+    assert!(!allowed("NotSpotify.exe", "spotify", ""));
+    assert!(!allowed("Chrome", "chrome", "CHROME.EXE"));
+    assert!(!allowed("OpenAI.Codex", "OpenAI.Codex", ""));
+    assert!(allowed("Music", " , ", ""));
 }
 
 #[test]

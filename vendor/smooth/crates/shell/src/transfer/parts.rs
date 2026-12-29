@@ -32,7 +32,7 @@ impl Parts {
             "general" if matches!(key, "win_key" | "alt_tab" | "media_keys" | "clips_key") => 1 << 9,
             "general" => 1,
             "look" => 1 << 1,
-            "bar" if matches!(key, "pins" | "start_pins" | "tray_pins" | "icons" | "hidden_apps") => Self::PINS,
+            "bar" if matches!(key, "pins" | "start_pins" | "tray_pins" | "icons" | "hidden_apps" | "group" | "hide_for") => Self::PINS,
             "bar" => Self::BAR,
             "home" => 1 << 5,
             "weather" => 1 << 6,

@@ -67,6 +67,8 @@ pub enum Quick {
 pub enum Menu {
     Layouts(isize, Vec<(isize, String)>),
     App(String),
+    PinGroup(u8),
+    DockOptions(String),
     StartApp(String),
     /// Asks first: many uninstallers do not.
     Uninstall(String),
@@ -119,6 +121,8 @@ pub enum Field {
     Calendar,
     /// A file or address with limits.
     Name,
+    MusicAllow,
+    MusicBlock,
     Font,
     Filter,
     /// The search in what was copied.
@@ -161,6 +165,8 @@ pub enum Act {
     Launch(String),
     Tool(crate::tools::Tool),
     Admin(String),
+    NextDisplay(String),
+    ShowDesktop,
     NewWindow(String),
     Pin(String),
     Unpin(String),
@@ -192,6 +198,8 @@ pub enum Act {
     Sort(Sort),
     /// Draw on a picture.
     Edit(String),
+    PinTodo(usize),
+    PinReminder(usize),
     TodoDone(usize),
     TodoDelete(usize),
     NoteOpen(u32),
@@ -388,6 +396,8 @@ pub struct State {
     pub screens: Vec<os::power::Screen>,
     pub mode: Option<os::power::Mode>,
     pub plans: Vec<os::power::Plan>,
+    pub mic_since: Option<Instant>,
+    pub download_bytes: u64,
     pub in_use: os::privacy::InUse,
 
     pub stats: os::stats::Stats,
@@ -411,6 +421,7 @@ pub struct State {
     pub agents: Option<Vec<Agent>>,
     pub code: Option<Code>,
     pub shot: Option<Shot>,
+    pub app_volume: Option<(String, isize, f32)>,
     pub volume_until: Option<Instant>,
     pub tray: Vec<os::tray::Icon>,
 
@@ -496,6 +507,8 @@ impl State {
             screens: vec![],
             mode: None,
             plans: vec![],
+            mic_since: None,
+            download_bytes: 0,
             in_use: Default::default(),
             stats: Default::default(),
             cpu: Default::default(),
@@ -515,6 +528,7 @@ impl State {
             banners: vec![],
             code: None,
             shot: None,
+            app_volume: None,
             volume_until: None,
             tray: vec![],
             weather: None,
@@ -622,10 +636,13 @@ impl State {
     }
     /// The app buttons of one screen.
     pub fn tasks_on(&self, monitor: isize) -> Vec<Task> {
-        if !self.own_only(monitor) {
-            return self.tasks.clone();
+        let mut tasks = if self.own_only(monitor) {
+            smooth_core::tasks::only(&self.tasks, monitor == self.main, |h| self.wins.iter().any(|w| w.hwnd == h && w.monitor == monitor))
+        } else { self.tasks.clone() };
+        if self.cfg.bar.groups {
+            tasks.retain(|t| !t.pinned || !t.windows.is_empty() || self.badges.contains_key(&t.id) || self.group_id(&t.id).is_none());
         }
-        smooth_core::tasks::only(&self.tasks, monitor == self.main, |h| self.wins.iter().any(|w| w.hwnd == h && w.monitor == monitor))
+        tasks
     }
     /// The windows an app button of that screen stands for, front to back. If they are all elsewhere, those.
     pub fn windows_on(&self, id: &str, monitor: isize) -> Vec<&os::wins::Win> {
@@ -637,12 +654,15 @@ impl State {
             own
         }
     }
+    pub fn volume_here(&self, monitor: isize, now: Instant) -> bool {
+        self.volume_until.is_some_and(|t| t > now) && self.app_volume.as_ref().is_none_or(|v| v.1 == monitor)
+    }
     pub fn pill(&self, monitor: isize) -> Pill {
         let now = Instant::now();
         let here = self.notice_display == Some(monitor);
         let toast = self.toast.as_ref().filter(|_| here).map(|t| t.until).filter(|t| *t > now);
         let shot = self.shot.map(|s| s.until).filter(|t| *t > now);
-        if self.volume_until.is_some_and(|t| t > now) {
+        if self.volume_here(monitor, now) {
             Pill::Volume
         } else if shot.is_some() && shot > toast {
             // Of these two whichever came last.

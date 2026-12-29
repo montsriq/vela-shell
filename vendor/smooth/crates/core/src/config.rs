@@ -159,6 +159,12 @@ pub struct General {
     pub top_hide_maximized: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub top_over_fullscreen: bool,
+    pub top_wheel: bool,
+    pub top_downloads: bool,
+    pub top_devices: bool,
+    pub top_mic: bool,
+    pub top_tasks: bool,
+    pub top_stack: bool,
     pub top_auto_width: bool,
     pub layout_bar: bool,
     pub layout_island: bool,
@@ -212,6 +218,14 @@ pub struct Bar {
     /// App icon size in device-independent pixels.
     pub icon_size: f32,
     pub magnify: bool,
+    pub scroll_app: bool,
+    pub move_next: bool,
+    pub groups: bool,
+    pub desktop: bool,
+    pub progress: bool,
+    pub per_app_hide: bool,
+    pub group: BTreeMap<String, u8>,
+    pub hide_for: BTreeMap<String, bool>,
     pub middle_click_closes: bool,
     pub labels: bool,
     pub disk: DiskShows,
@@ -247,6 +261,10 @@ impl Bar {
 #[serde(default)]
 pub struct Home {
     pub media: bool,
+    pub allow_music: bool,
+    pub block_music: bool,
+    pub music_allow: String,
+    pub music_block: String,
     pub ignore_videos: bool,
     pub timer: bool,
     pub stash: bool,
@@ -358,6 +376,12 @@ impl Default for General {
             top_adaptive: true,
             top_hide_maximized: true,
             top_over_fullscreen: false,
+            top_wheel: true,
+            top_downloads: false,
+            top_devices: false,
+            top_mic: true,
+            top_tasks: true,
+            top_stack: true,
             top_auto_width: true,
             layout_bar: true,
             layout_island: true,
@@ -403,6 +427,14 @@ impl Default for Bar {
             reserve_space: true,
             icon_size: 26.0,
             magnify: true,
+            scroll_app: true,
+            move_next: true,
+            groups: true,
+            desktop: false,
+            progress: true,
+            per_app_hide: true,
+            group: BTreeMap::new(),
+            hide_for: BTreeMap::new(),
             middle_click_closes: false,
             labels: true,
             disk: DiskShows::Free,
@@ -414,9 +446,15 @@ impl Default for Bar {
         }
     }
 }
+impl Home {
+    pub fn sources(&self) -> (String, String) {
+        (if self.allow_music { self.music_allow.clone() } else { String::new() },
+         if self.block_music { self.music_block.clone() } else { String::new() })
+    }
+}
 impl Default for Home {
     fn default() -> Self {
-        Self { media: true, ignore_videos: false, timer: true, stash: true, todo: true, notifications: true, calendar: true, focus_minutes: 25 }
+        Self { media: true, allow_music: false, block_music: false, music_allow: String::new(), music_block: String::new(), ignore_videos: false, timer: true, stash: true, todo: true, notifications: true, calendar: true, focus_minutes: 25 }
     }
 }
 impl Default for WeatherCfg {

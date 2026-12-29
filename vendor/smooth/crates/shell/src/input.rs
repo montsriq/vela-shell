@@ -226,6 +226,9 @@ impl App {
     fn drop_window(&mut self) {
         self.dirty |= topic::VIEW;
         let Some((win, to)) = self.shown.cargo.take().and_then(|c| Some((c.win, c.to?))) else { return };
+        self.place_window(win, to);
+    }
+    pub fn place_window(&mut self, win: isize, to: wins::Landing) {
         if wins::move_to(win, &to) {
             if !self.run.hands_off {
                 wins::front(win);
@@ -681,14 +684,28 @@ impl App {
     fn wheel(&mut self, h: isize, delta: i32, x: i32, y: i32) {
         let Some(n) = self.index(h) else { return };
         let (x, y) = self.screens[n].point(x, y);
-        let Some((slot, _)) = self.screens[n].hit(&self.st, x, y) else { return };
+        let Some((slot, place)) = self.screens[n].hit(&self.st, x, y) else { return };
+        let notes = self.st.top_card == Some(Card::Notifications) && self.st.unread() > 2 && !matches!(place, Some(Place::Chrome(_)));
+        if slot == Slot::Top && self.st.cfg.general.top_wheel && !notes {
+            let steps = self.turned.turn("island", delta, 120);
+            if steps != 0 { self.select_card(crate::views::island::cycle(&self.st, steps)); }
+            return;
+        }
+        if slot == Slot::Bar(Island::Apps) && self.st.cfg.bar.scroll_app {
+            let Some((s, _)) = place.and_then(|p| self.screens[n].spot(slot, p)) else { return };
+            let (Act::App(id) | Act::Toggle(What::AppNotes(id))) = &s.act else { return };
+            let m = self.screens[n].m.id;
+            if let Some(w) = self.st.windows_on(id, m).first().filter(|w| !w.exe.is_empty()) {
+                let steps = self.turned.turn(&w.exe, delta, 60);
+                if steps != 0 { let _ = self.to.audio.send(audio::Cmd::AppStep(w.exe.clone(), m, steps)); }
+            }
+            return;
+        }
         let bar = matches!(self.screens[n].surface(slot).map(|s| &s.what), Some(What::Island(Island::Pill | Island::Status)));
         if bar {
             // Fine wheels send many small steps.
-            self.turned += delta;
-            let steps = self.turned / 60;
+            let steps = self.turned.turn("volume", delta, 60);
             if steps != 0 {
-                self.turned -= steps * 60;
                 self.volume(steps);
             }
             return;
@@ -711,6 +728,7 @@ impl App {
         self.volume_shown();
     }
     fn volume_shown(&mut self) {
+        self.st.app_volume = None;
         self.st.volume_until = Some(Instant::now() + Duration::from_millis(1500));
         self.dirty |= topic::SOUND | topic::PILL;
     }

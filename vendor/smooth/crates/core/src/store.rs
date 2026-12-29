@@ -79,6 +79,8 @@ impl KeptTimer {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Todo {
+    #[serde(default)]
+    pub pinned: bool,
     pub text: String,
     pub done: bool,
     pub day: Date,
@@ -86,6 +88,8 @@ pub struct Todo {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct OwnEvent {
+    #[serde(default)]
+    pub pinned: bool,
     pub title: String,
     pub start: i64,
 }
@@ -117,6 +121,14 @@ impl ScreenTime {
 mod tests {
     use super::*;
     #[test]
+    fn old_reminders_remain_unpinned_and_new_pins_survive() {
+        let mut event: OwnEvent = serde_json::from_str(r#"{"title":"demo","start":100}"#).unwrap();
+        assert!(!event.pinned);
+        event.pinned = true;
+        let saved = serde_json::to_string(&event).unwrap();
+        assert_eq!(serde_json::from_str::<OwnEvent>(&saved).unwrap(), event);
+    }
+    #[test]
     fn a_timer_goes_on() {
         let t = KeptTimer { total: 600, left: 90_000, at: 1000, paused: false, focus: true };
         assert_eq!((t.now(1002), t.now(990), t.now(1090)), (Some(88_000), Some(90_000), None));
@@ -129,7 +141,7 @@ mod tests {
         std::fs::write(&p, "{oops").unwrap();
         let v: Vec<Todo> = load(&p);
         assert!(v.is_empty() && p.with_extension("bad").exists());
-        save(&p, &vec![Todo { text: "x".into(), done: true, day: Date::new(2026, 1, 2) }]).unwrap();
+        save(&p, &vec![Todo { pinned: false, text: "x".into(), done: true, day: Date::new(2026, 1, 2) }]).unwrap();
         assert_eq!(load::<Vec<Todo>>(&p).len(), 1);
         let _ = std::fs::remove_file(&p);
         let _ = std::fs::remove_file(p.with_extension("bad"));

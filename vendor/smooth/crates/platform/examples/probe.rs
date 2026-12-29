@@ -53,14 +53,14 @@ fn main() {
                 }
             }
             "audio" => {
-                let tx = audio::start(show("sound"));
+                let tx = audio::start(show("sound"), show("volume"));
                 let _ = tx.send(audio::Cmd::Watch(true));
                 audio::listen(show("levels"));
                 wait(700);
                 audio::stop_listening();
             }
             "media" => {
-                let _tx = media::start(show("track"), show("players"), false);
+                let _tx = media::start(show("track"), show("players"), false, Default::default());
                 wait(900);
             }
             "net" => {

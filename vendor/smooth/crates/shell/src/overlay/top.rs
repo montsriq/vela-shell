@@ -32,6 +32,7 @@ fn bounds(ctx: Ctx, size: (f32, f32), inset: f32) -> Rect {
 impl State {
     /// Часы обновляет штатный минутный тик, таймер сам назначает следующий.
     pub(crate) fn top_needs_seconds(&self) -> bool {
+        if self.cfg.general.top_mic && self.mic_since.is_some() && self.top_card.is_some() { return true; }
         match self.top_card {
             Some(Card::Codex) => self.codex.as_ref().is_some_and(|s| s.started > 0 && s.count > 0),
             Some(Card::Media) => self.track.as_ref().is_some_and(|t| t.playing),

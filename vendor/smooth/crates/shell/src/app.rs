@@ -125,6 +125,7 @@ pub struct Services {
     pub net: Sender<net::Cmd>,
     pub notes: Sender<notify::Cmd>,
     pub light: Sender<power::Cmd>,
+    downloads: Option<Sender<()>>,
     pub stats: Sender<Option<bool>>,
     pub clips: Sender<()>,
     codex: Option<crate::codex::Watch>,
@@ -169,7 +170,7 @@ pub struct App {
     /// Cursor position when the switcher opened; hover selection waits until it moves.
     pub switch_cursor: Option<(i32, i32)>,
     /// Parts of a wheel step not used yet.
-    pub turned: i32,
+    pub turned: crate::dock::Wheel,
     pub grab: crate::input::Grab,
     pub focus_tray: bool,
     pub focus: Option<(isize, Slot, Place)>,
@@ -250,17 +251,19 @@ impl App {
         st.screen = store::load(&file("screen.json"));
         st.battery = power::battery();
         let to = Services {
-            audio: audio::start(link.post(Msg::Sound)),
-            media: media::start(link.post(Msg::Track), link.post(Msg::Players), st.cfg.home.ignore_videos),
+            audio: audio::start(link.post(Msg::Sound), link.post(Msg::AppVolume)),
+            media: media::start(link.post(Msg::Track), link.post(Msg::Players), st.cfg.home.ignore_videos, st.cfg.home.sources()),
             net: net::start(link.post(Msg::Net)),
             notes: notify::start(link.post(Msg::Notes)),
             light: power::brightness(link.post(Msg::Screens)),
+            downloads: (st.cfg.general.top_downloads && st.cfg.general.top_monitor != "off").then(|| jobs::downloads(&link)),
             stats: jobs::stats(&link),
             clips: jobs::clips(&link),
             codex: None,
             loader: Loader::new(&link),
         };
         let _ = to.net.send(net::Cmd::Indicators(st.cfg.bar.show_vpn, st.cfg.bar.show_proxy));
+        if st.cfg.general.top_devices && st.cfg.general.top_monitor != "off" { let _ = to.net.send(net::Cmd::Devices(true)); }
         let mut a = App {
             gfx,
             st,
@@ -282,7 +285,7 @@ impl App {
             pointer: None,
             last: (0, 0),
             switch_cursor: None,
-            turned: 0,
+            turned: Default::default(),
             grab: crate::input::Grab::None,
             focus_tray: false,
             focus: None,
@@ -947,6 +950,13 @@ impl App {
                     s.levels(&v, Duration::from_millis(60));
                 }
             }
+            Msg::AppVolume((exe, monitor, x)) => {
+                if st.cfg.bar.scroll_app {
+                    st.app_volume = Some((exe, monitor, x));
+                    st.volume_until = Some(Instant::now() + Duration::from_millis(1500));
+                    self.dirty |= topic::PILL | topic::SOUND;
+                }
+            }
             Msg::Sound(s) => {
                 // While a slider is being dragged it knows better.
                 let mine = matches!(&self.grab, crate::input::Grab::Slide(Slide::Volume | Slide::App(_), ..));
@@ -959,6 +969,7 @@ impl App {
             }
             Msg::Net(n) => {
                 if st.net != n {
+                    if st.cfg.general.top_devices && st.net.devices != n.devices { self.dirty |= topic::TOP; }
                     st.net = n;
                     self.dirty |= topic::NET;
                 }
@@ -969,9 +980,18 @@ impl App {
                     self.dirty |= topic::SOUND;
                 }
             }
+            Msg::Downloads(bytes) => {
+                if self.to.downloads.is_some() {
+                    st.download_bytes = bytes;
+                    self.dirty |= topic::TOP;
+                }
+            }
             Msg::InUse(v) => {
+                if st.in_use.microphone.first() != v.microphone.first() {
+                    st.mic_since = v.microphone.first().map(|_| Instant::now());
+                }
                 st.in_use = v;
-                self.dirty |= topic::PRIVACY;
+                self.dirty |= topic::PRIVACY | topic::TOP;
             }
             Msg::Notes(e) => self.notes(e),
             Msg::Windows(wins::Change::MaxPopup(h)) => {
@@ -1394,6 +1414,7 @@ impl App {
         }
         if tasks != st.tasks || list != st.wins {
             self.dirty |= topic::APPS;
+            if st.cfg.general.top_downloads { self.dirty |= topic::TOP; }
             if st.cfg.home.ignore_videos {
                 let titles = media::video_windows(&list);
                 if titles != media::video_windows(&st.wins) {
@@ -1430,12 +1451,14 @@ impl App {
         for s in &mut self.screens {
             // What is in front on that screen decides, not only what has the keyboard.
             let top = wins::top_on(&self.st.wins, s.m.id);
-            let maximized = (self.st.cfg.bar.hide == Hide::Maximized || s.top_here && self.st.cfg.general.top_hide_maximized)
+            let mode = self.st.dock_hide(top);
+            let maximized = (mode == Hide::Maximized || s.top_here && self.st.cfg.general.top_hide_maximized)
                 && top.is_some_and(|h| wins::maximized_on(h, s.m.id));
-            let hide = match self.st.cfg.bar.hide {
+            let hide = match mode {
                 Hide::Covered => self.st.wins.iter().any(|w| !w.minimized && wins::reaches(w.hwnd, s.m.id, s.area(&self.st))),
                 Hide::Maximized => maximized,
-                Hide::Never | Hide::Always => false,
+                Hide::Never => false,
+                Hide::Always => true,
             };
             if hide { self.reached.push(s.m.id); }
             if s.top_here {
@@ -1505,7 +1528,7 @@ impl App {
             let id = self.screens[n].m.id;
             let full = self.covered.contains(&id);
             let s = &self.screens[n];
-            let away = full || self.st.cfg.bar.hide == Hide::Always || self.reached.contains(&id);
+            let away = full || self.reached.contains(&id);
             // It does not leave from under the pointer, except for something that is full screen.
             if away && !full && s.side == Side::Here && self.revealed.is_none() && self.near(s) {
                 self.revealed = Some(id);
@@ -1525,7 +1548,7 @@ impl App {
                 used: panel == Some(false) && !shot || panel.is_none() && menu,
                 middle: panel == Some(true) || cargo || self.shown.picker.as_ref().is_some_and(|p| p.monitor == id)
                     || !self.st.banners.is_empty() && banners::corner(s.banners_here, full, self.st.cfg.alerts.destination()),
-                news: pointed || shot || self.news(full, s.banners_here),
+                news: pointed || shot || self.news(full, s.banners_here, id),
             });
             if s.side != side {
                 let from = self.along(&self.screens[n]);
@@ -1538,13 +1561,13 @@ impl App {
         }
     }
     /// Has the pill something to say that is worth coming out for? Over a video only the volume is.
-    fn news(&self, full: bool, here: bool) -> bool {
+    fn news(&self, full: bool, here: bool, monitor: isize) -> bool {
         let (st, now) = (&self.st, Instant::now());
         let secs = Duration::from_secs(st.cfg.alerts.seconds as u64);
         // A code is offered for longer than anyone wants the pill in the way.
         let code = st.code.as_ref().is_some_and(|c| c.until > now && (c.copied || c.until - now + secs > CODE));
         let shot = st.shot.is_some_and(|s| s.until > now);
-        st.volume_until.is_some_and(|t| t > now) || !full && (shot || here && (st.toast.as_ref().is_some_and(|t| t.until > now) || code))
+        st.volume_here(monitor, now) || !full && (shot || here && (st.toast.as_ref().is_some_and(|t| t.until > now) || code))
     }
     /// Where the pointer is on the desktop. Automatic checks only pretend to have one.
     pub fn pointer(&self) -> (i32, i32) {
@@ -1723,7 +1746,7 @@ impl App {
             }
             What::Settings(_) => {
                 let c = &self.st.cfg;
-                for (f, t) in [(Field::Name, &c.general.name), (Field::Font, &c.look.font), (Field::Github, &c.feeds.github)] {
+                for (f, t) in [(Field::MusicAllow, &c.home.music_allow), (Field::MusicBlock, &c.home.music_block), (Field::Name, &c.general.name), (Field::Font, &c.look.font), (Field::Github, &c.feeds.github)] {
                     self.st.drafts.insert(f, TextBox::new(t));
                 }
             }
@@ -2040,6 +2063,17 @@ impl App {
             self.st.toast = None;
             self.dirty |= topic::NOTES;
         }
+        let active = now.general.top_monitor != "off";
+        if was.general.top_devices != now.general.top_devices || was.general.top_monitor != now.general.top_monitor {
+            let _ = self.to.net.send(net::Cmd::Devices(active && now.general.top_devices));
+        }
+        if self.to.downloads.is_some() != (active && now.general.top_downloads) {
+            self.st.download_bytes = 0;
+            self.to.downloads = (active && now.general.top_downloads).then(|| jobs::downloads(&self.link));
+        }
+        if was.home.sources() != now.home.sources() {
+            let _ = self.to.media.send(media::Cmd::Sources(now.home.sources()));
+        }
         if was.home.ignore_videos != now.home.ignore_videos {
             let titles = now.home.ignore_videos.then(|| media::video_windows(&self.st.wins));
             let _ = self.to.media.send(media::Cmd::Videos(titles));
@@ -2079,7 +2113,7 @@ impl App {
             || was.general.top_over_fullscreen != now.general.top_over_fullscreen || was.alerts.monitor != now.alerts.monitor {
             self.look_around();
         }
-        if g(&was) != g(&now) {
+        if g(&was) != g(&now) || was.bar.per_app_hide != now.bar.per_app_hide || was.bar.hide_for != now.bar.hide_for {
             self.take_over();
             self.look_around();
         }

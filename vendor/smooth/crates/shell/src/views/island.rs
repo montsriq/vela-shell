@@ -1,5 +1,6 @@
 //! Верхний остров. Компактный режим и раскрытие выбирают одну и ту же карточку.
 mod activity;
+mod strip;
 pub use activity::{extra, Brief, Extra};
 use super::home;
 use crate::codex::{utc_now, Status};
@@ -20,6 +21,12 @@ const CARDS: [(Card, &str); 4] = [
     (Card::Time, "Время"),
     (Card::Notifications, "Уведомления"),
 ];
+
+pub fn cycle(st: &State, steps: i32) -> Card {
+    let current = st.top_card.unwrap_or_else(|| preferred(st));
+    let i = CARDS.iter().position(|(c, _)| *c == current).unwrap_or_default();
+    CARDS[(i as i32 - steps).rem_euclid(CARDS.len() as i32) as usize].0
+}
 
 pub fn preferred(st: &State) -> Card {
     if let Some(card) = st.cfg.general.top_pin {
@@ -55,7 +62,7 @@ pub fn size(st: &State, sh: &Shared, card: Option<Card>) -> (f32, f32) {
     if card.is_some() {
         let shelf = matches!(extra(st), Extra::Shelf | Extra::Drop);
         let link = card == Some(Card::Codex) && st.codex.as_ref().is_some_and(|s| s.thread.is_some());
-        return (506.0, 204.0 + if shelf { 50.0 } else { 0.0 } + if link { 46.0 } else { 0.0 });
+        return (506.0, 204.0 + strip::height(st) + if shelf { 50.0 } else { 0.0 } + if link { 46.0 } else { 0.0 });
     }
     (compact_width(st, |s, size, weight| sh.measure(s, size, weight, None).0.ceil()), 38.0)
 }
@@ -83,7 +90,7 @@ fn compact_width(st: &State, measure: impl Fn(&str, f32, u16) -> f32) -> f32 {
         Card::Time => 172.0,
         Card::Notifications => 232.0,
     };
-    w + extra + if extra > 0.0 && main != Card::Media { 10.0 } else { 0.0 }
+    w + strip::width(st) + extra + if extra > 0.0 && main != Card::Media { 10.0 } else { 0.0 }
         + if st.cfg.general.top_pin.is_some() { 20.0 } else { 0.0 }
 }
 
@@ -109,6 +116,7 @@ pub fn draw(ui: &mut Ui, card: Option<Card>) {
     button.role = Role::Toggle(pinned);
     button.tip = Some(label.into());
     a.cut_bottom(10.0);
+    strip::expanded(ui, &mut a);
     match active {
         Card::Codex => codex(ui, a),
         Card::Media if ui.st.track.is_some() => home::media(ui, a),
@@ -139,6 +147,9 @@ fn compact(ui: &mut Ui) {
         a.cut_left(4.0);
     }
     let mut open = r;
+    let strip = strip::width(st);
+    open.cut_right(strip);
+    strip::compact(ui, a.cut_right(strip));
     let activity = extra(st);
     let width = activity.width();
     open.cut_right(width);

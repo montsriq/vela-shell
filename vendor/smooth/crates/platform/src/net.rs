@@ -50,6 +50,7 @@ pub struct Net {
 }
 #[derive(Clone, Debug)]
 pub enum Cmd {
+    Devices(bool),
     Indicators(bool, bool),
     Refresh,
     /// Look around for networks and devices.
@@ -266,11 +267,14 @@ pub fn start(post: Post<Net>) -> Sender<Cmd> {
         let mut net = Net::default();
         let mut last = None;
         let mut cmd = Cmd::Refresh;
+        let mut devices = false;
         let mut indicators = (false, false);
         let mut traffic = indicators::Traffic::default();
         loop {
             let scan = matches!(cmd, Cmd::Scan);
+            let refresh_bt = matches!(cmd, Cmd::Devices(_) | Cmd::Refresh | Cmd::BluetoothPower(_));
             match cmd {
+                Cmd::Devices(on) => devices = on,
                 Cmd::Indicators(vpn, proxy) => indicators = (vpn, proxy),
                 Cmd::WifiPower(on) => power(RadioKind::WiFi, on),
                 Cmd::BluetoothPower(on) => power(RadioKind::Bluetooth, on),
@@ -314,6 +318,8 @@ pub fn start(post: Post<Net>) -> Sender<Cmd> {
                         Err(e) => net.blocked = e == ERROR_ACCESS_DENIED.0,
                     }
                 }
+            }
+            if scan || devices && refresh_bt {
                 net.devices = if net.bluetooth == Some(true) { paired() } else { vec![] };
             }
             cmd = loop {
@@ -323,12 +329,13 @@ pub fn start(post: Post<Net>) -> Sender<Cmd> {
                     last = Some(net.clone());
                     post(net.clone());
                 }
-                if !indicators.0 && !indicators.1 {
+                if !devices && !indicators.0 && !indicators.1 {
                     break match rx.recv() { Ok(c) => c, Err(_) => return };
                 }
                 match rx.recv_timeout(Duration::from_secs(5)) {
                     Ok(c) => break c,
                     Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return,
+                    Err(_) if devices => break Cmd::Devices(true),
                     Err(_) => {}
                 }
             };

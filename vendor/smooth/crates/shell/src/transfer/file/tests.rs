@@ -31,6 +31,8 @@ fn selected_export_omits_personal_fields_and_merges_only_checked_groups() {
     pc.general.top_pin = Some(Card::Codex);
     pc.bar.hide = Hide::Maximized;
     pc.bar.pins = Some(vec!["PRIVATE-APP".into()]);
+    pc.bar.group.insert("PRIVATE-APP".into(), 1);
+    pc.bar.hide_for.insert("PRIVATE-APP".into(), false);
     pc.bar.show_vpn = true;
     let mut laptop = Config::default();
     laptop.general.name = "Local".into();
@@ -61,6 +63,8 @@ fn each_group_survives_a_file_round_trip_without_changing_other_groups() {
     pc.bar.show_proxy = true;
     pc.general.top_auto_width = false;
     pc.look.tint = 0.81;
+    pc.bar.group.insert(r"C:\Users\Anna\Apps\draw.exe".into(), 2);
+    pc.bar.hide_for.insert(r"C:\Users\Anna\Apps\draw.exe".into(), true);
     pc.alerts.max_popup = true;
     pc.bar.pins = Some(vec!["App".into()]);
     pc.general.name = "PC".into();
@@ -88,6 +92,8 @@ fn desktop_to_laptop_keeps_preferences_and_local_private_data() {
     pc.bar.hide = Hide::Maximized;
     pc.general.top_auto_width = true;
     pc.bar.pins = Some(vec!["Chrome".into(), r"C:\Users\Anna\Apps\draw.exe".into()]);
+    pc.bar.group.insert(r"C:\Users\Anna\Apps\draw.exe".into(), 2);
+    pc.bar.hide_for.insert(r"C:\Users\Anna\Apps\draw.exe".into(), true);
     pc.alerts.max_popup = true;
     pc.home.ignore_videos = true;
     pc.feeds.calendars.push("private calendar".into());
@@ -100,6 +106,8 @@ fn desktop_to_laptop_keeps_preferences_and_local_private_data() {
     local.feeds.calendars.push("laptop".into());
     let laptop = decode(&data, &local, r"D:\Users\Bob").unwrap();
     assert_eq!(laptop.bar.pins.as_ref().unwrap()[1], r"D:\Users\Bob\Apps\draw.exe");
+    assert_eq!(laptop.bar.group[r"D:\Users\Bob\Apps\draw.exe"], 2);
+    assert!(laptop.bar.hide_for[r"D:\Users\Bob\Apps\draw.exe"]);
     assert_eq!(laptop.feeds.calendars, ["laptop"]);
     assert!(laptop.ai.sources.is_empty() && laptop.ai.accounts.is_empty());
     assert_eq!(decode(&data, &pc, r"C:\Users\Anna").unwrap(), pc);

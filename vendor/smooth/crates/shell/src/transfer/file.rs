@@ -39,6 +39,15 @@ fn portable(c: &mut Config, from: &str, to: &str) -> io::Result<()> {
         Some(&mut bar.tray_pins), Some(&mut c.games.exes)].into_iter().flatten() {
         for value in list { map(value)?; }
     }
+    for (mut key, n) in std::mem::take(&mut bar.group) {
+        map(&mut key)?;
+        if !(1..=3).contains(&n) { return Err(invalid()); }
+        bar.group.insert(key, n);
+    }
+    for (mut key, hide) in std::mem::take(&mut bar.hide_for) {
+        map(&mut key)?;
+        bar.hide_for.insert(key, hide);
+    }
     for (mut key, mut path) in std::mem::take(&mut bar.icons) {
         map(&mut key)?;
         map(&mut path)?;

@@ -27,6 +27,8 @@ pub enum Msg {
     Players(Vec<os::media::Player>),
     Levels([f32; os::audio::BANDS]),
     Sound(os::audio::Sound),
+    Downloads(u64),
+    AppVolume((String, isize, f32)),
     Net(os::net::Net),
     Screens(Vec<os::power::Screen>),
     InUse(os::privacy::InUse),
@@ -186,6 +188,44 @@ fn keep_picture(p: &Pixels, png: Option<&[u8]>, from: &str) -> Option<Copied> {
         small: shot.then(|| p.shrink((p.w as f32 * k) as u32, (p.h as f32 * k) as u32)),
         kind: StashKind::Image(path.to_string_lossy().into_owned()),
     })
+}
+
+pub fn downloads(link: &Link) -> Sender<()> {
+    let (tx, rx) = channel();
+    let link = link.clone();
+    thread("downloads", move || {
+        let Some(dir) = os::apps::download_dir() else { return };
+        let mut last = 0;
+        loop {
+            let bytes = partial_bytes(&dir);
+            if bytes != last { link.send(Msg::Downloads(bytes)); last = bytes; }
+            if !matches!(rx.recv_timeout(Duration::from_secs(if bytes == 0 { 5 } else { 2 })), Err(std::sync::mpsc::RecvTimeoutError::Timeout)) { break; }
+        }
+    });
+    tx
+}
+
+#[test]
+fn partial_downloads_only_count_browser_parts() {
+    let dir = std::env::temp_dir().join(format!("vela-parts-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let files = ["a.part","b.crdownload","done.mp4","page.part.txt"];
+    for name in files { std::fs::write(dir.join(name), b"demo").unwrap(); }
+    assert_eq!(partial_bytes(&dir), 8);
+    for name in files { std::fs::remove_file(dir.join(name)).unwrap(); }
+    assert_eq!(partial_bytes(&dir), 0);
+    std::fs::remove_dir(dir).unwrap();
+}
+
+// shortcut: браузеры не всегда сообщают полный размер. Показываем только недавно изменённые части файлов.
+fn partial_bytes(dir: &std::path::Path) -> u64 {
+    let Ok(files) = dir.read_dir() else { return 0 };
+    files.flatten().filter_map(|f| {
+        let path = f.path();
+        if !matches!(path.extension()?.to_str()?, "part" | "crdownload") { return None; }
+        let m = f.metadata().ok()?;
+        (m.is_file() && m.modified().ok()?.elapsed().ok()? < Duration::from_secs(15)).then_some(m.len())
+    }).fold(0, u64::saturating_add)
 }
 
 /// Measures the computer when asked: `Some(true)` also lists what takes the most memory, `Some(false)` processor.

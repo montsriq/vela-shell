@@ -289,6 +289,13 @@ fn rows(l: &mut List, p: Page) {
             l.toggle(tr("Brief alerts"), tr("Task completed, timer finished or audio output changed"), g.top_briefs, |c| c.general.top_briefs ^= true);
             l.toggle(tr("File shelf"), tr("Drop files on the island, then drag them out to copy"), g.top_shelf, |c| c.general.top_shelf ^= true);
             l.toggle(tr("Leave room for tabs"), tr("Move down when a window reaches the top edge"), g.top_adaptive, |c| c.general.top_adaptive ^= true);
+            l.toggle(tr("Scroll through cards"), "", cfg.general.top_wheel, |c| c.general.top_wheel ^= true);
+            l.section(tr("Activity strip"));
+            l.toggle(tr("Download progress"), tr("Download size or reported percentage"), cfg.general.top_downloads, |c| c.general.top_downloads ^= true);
+            l.toggle(tr("Bluetooth and charge"), tr("Show charge when available"), cfg.general.top_devices, |c| c.general.top_devices ^= true);
+            l.toggle(tr("Microphone and duration"), "", cfg.general.top_mic, |c| c.general.top_mic ^= true);
+            l.toggle(tr("Pin tasks and reminders"), "", cfg.general.top_tasks, |c| c.general.top_tasks ^= true);
+            l.toggle(tr("Multiple activities"), "", cfg.general.top_stack, |c| c.general.top_stack ^= true);
             l.section(tr("Network indicators"));
             l.toggle("VPN", tr("IPv4 route and incoming traffic"), cfg.bar.show_vpn, |c| c.bar.show_vpn ^= true);
             l.toggle(tr("Proxy"), tr("System proxy and local port"), cfg.bar.show_proxy, |c| c.bar.show_proxy ^= true);
@@ -326,6 +333,13 @@ fn rows(l: &mut List, p: Page) {
                 l.pick(tr("On the disk island"), "", picks!(cfg.bar.disk, bar.disk; tr("Free space") => DiskShows::Free, tr("Activity") => DiskShows::Activity));
             }
             l.section(tr("Apps"));
+            l.section(tr("Dock actions"));
+            l.toggle(tr("App volume on scroll"), "", cfg.bar.scroll_app, |c| c.bar.scroll_app ^= true);
+            l.toggle(tr("Move to next display"), tr("Right-click an app for options"), cfg.bar.move_next, |c| c.bar.move_next ^= true);
+            l.toggle(tr("Pinned groups"), tr("Keep running apps and badges visible"), cfg.bar.groups, |c| c.bar.groups ^= true);
+            l.toggle(tr("Show desktop"), "", cfg.bar.desktop, |c| c.bar.desktop ^= true);
+            l.toggle(tr("Progress under icons"), tr("When available in window titles"), cfg.bar.progress, |c| c.bar.progress ^= true);
+            l.toggle(tr("Auto-hide by app"), tr("Right-click an app for options"), cfg.bar.per_app_hide, |c| c.bar.per_app_hide ^= true);
             l.toggle(tr("Middle-click to close an app"), tr("Closes all its windows instead of opening a new one"), cfg.bar.middle_click_closes, |c| c.bar.middle_click_closes ^= true);
             if let Some(q) = l.row(tr("App icon size"), "", 250.0) {
                 let size = cfg.bar.icon_size;
@@ -346,6 +360,20 @@ fn rows(l: &mut List, p: Page) {
             l.section(tr("What the pill opens"));
             l.toggle(tr("Music"), "", cfg.home.media, |c| c.home.media ^= true);
             l.toggle(tr("Ignore videos"), tr("Hide controls for videos and YouTube. Keep music players."), cfg.home.ignore_videos, |c| c.home.ignore_videos ^= true);
+            l.toggle(tr("Only selected sources"), "", cfg.home.allow_music, |c| c.home.allow_music ^= true);
+            if cfg.home.allow_music {
+                l.field(tr("Allowed apps"), tr("Use commas between app IDs"), Field::MusicAllow, "Spotify, Chrome");
+            }
+            l.toggle(tr("Exclude sources"), "", cfg.home.block_music, |c| c.home.block_music ^= true);
+            if cfg.home.block_music {
+                l.field(tr("Blocked apps"), tr("Use commas between app IDs"), Field::MusicBlock, "Spotify, Chrome");
+            }
+            if cfg.home.allow_music || cfg.home.block_music {
+                if let Some(t) = &st.track {
+                    let source = t.app.rsplit(['\\', '/']).next().unwrap_or("");
+                    l.note(&format!("{} · {source}", tr("Current source")));
+                }
+            }
             l.toggle(tr("Timer and focus"), "", cfg.home.timer, |c| c.home.timer ^= true);
             l.toggle(tr("Stash"), tr("Remembers what you copied"), cfg.home.stash, |c| c.home.stash ^= true);
             l.toggle(tr("To do"), "", cfg.home.todo, |c| c.home.todo ^= true);

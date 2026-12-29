@@ -24,10 +24,11 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
     // The apps take what the others leave.
     let tasks = st.tasks_on(ctx.monitor);
     let n = tasks.len();
+    let shortcuts = st.groups_on(ctx.monitor).len() + usize::from(st.cfg.bar.desktop);
     loop {
         let others: f32 = items.iter().filter(|i| i.kind != Island::Apps).map(|i| i.w + GAP).sum();
         let room = ctx.w - MARGIN * 2.0 - others;
-        let mut least = 10.0 + bar::SLOT;
+        let mut least = 10.0 + bar::SLOT * (1 + shortcuts) as f32;
         ctx.apps = fit_apps(n, bar::SLOT, least, room);
         // Резервируем кнопку, только если сама задача не помещается на панели.
         if crate::tools::cinema_slot(st, &tasks[..ctx.apps]).is_some() {

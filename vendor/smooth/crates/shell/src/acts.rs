@@ -88,6 +88,13 @@ impl App {
                 });
             }
             Act::Admin(id) => self.launch(id, true),
+            Act::NextDisplay(id) => {
+                if let Some((h, to)) = self.st.transfer_window(&id, at.monitor) { self.place_window(h, to); }
+            }
+            Act::ShowDesktop => {
+                self.close(false);
+                if !self.run.hands_off { smooth_platform::keys::desktop(); }
+            }
             Act::NewWindow(id) => self.launch(id, false),
             Act::Pin(id) => {
                 let mut v = self.st.pins().to_vec();
@@ -99,7 +106,7 @@ impl App {
             Act::Unpin(id) => {
                 let mut v = self.st.pins().to_vec();
                 v.retain(|p| *p != id);
-                self.set(|c| c.bar.pins = Some(v));
+                self.set(|c| { c.bar.group.remove(&id); c.bar.pins = Some(v); });
             }
             Act::StartPin(id, on) => {
                 let mut v = crate::views::start::pinned(&self.st);
@@ -212,9 +219,24 @@ impl App {
                 let gone = self.st.stash.clear();
                 self.forget_pictures(gone);
             }
+            Act::PinTodo(i) => {
+                if let Some(t) = self.st.todos.get(i) {
+                    let pin = !t.pinned && !t.done;
+                    for (n,t) in self.st.todos.iter_mut().enumerate() { t.pinned = pin && n == i; }
+                    self.todos_changed();
+                }
+            }
+            Act::PinReminder(i) => {
+                if let Some(e) = self.st.own.get(i) {
+                    let pin = !e.pinned;
+                    for (n,e) in self.st.own.iter_mut().enumerate() { e.pinned = pin && n == i; }
+                    self.events_changed();
+                }
+            }
             Act::TodoDone(i) => {
                 if let Some(t) = self.st.todos.get_mut(i) {
                     t.done ^= true;
+                    if t.done { t.pinned = false; }
                 }
                 self.todos_changed();
             }
@@ -545,11 +567,13 @@ impl App {
         clipboard::write(self.link_host(), &clipboard::Clip::Text(t.into()))
     }
     fn todos_changed(&mut self) {
+        self.dirty |= topic::TOP;
         self.unsaved.todos = true;
         self.after(Tick::Save, 500);
         self.dirty |= topic::LISTS;
     }
     fn events_changed(&mut self) {
+        self.dirty |= topic::TOP;
         self.unsaved.own = true;
         self.after(Tick::Save, 500);
         self.dirty |= topic::AGENDA;
@@ -571,11 +595,11 @@ impl App {
                 let day = if f == Field::Agenda && e.day == today { self.st.day } else { e.day };
                 match (f, e.minutes) {
                     (Field::Todo, None) => {
-                        self.st.todos.push(Todo { text: e.title, done: false, day });
+                        self.st.todos.push(Todo { pinned: false, text: e.title, done: false, day });
                         self.todos_changed();
                     }
                     (_, m) => {
-                        self.st.own.push(OwnEvent { title: e.title, start: day.at(m.unwrap_or(0)) });
+                        self.st.own.push(OwnEvent { pinned: false, title: e.title, start: day.at(m.unwrap_or(0)) });
                         self.events_changed();
                         if f == Field::Todo {
                             self.st.day = day;
@@ -620,7 +644,7 @@ impl App {
                     });
                 }
             }
-            Field::Name | Field::Font | Field::Github => self.set_field(None),
+            Field::Name | Field::MusicAllow | Field::MusicBlock | Field::Font | Field::Github => self.set_field(None),
         }
     }
     /// Fields that hold a setting take effect when they are left.
@@ -629,6 +653,8 @@ impl App {
         let t = self.st.draft(f).trim().to_string();
         match f {
             Field::Name => self.set(|c| c.general.name = t),
+            Field::MusicAllow => self.set(|c| c.home.music_allow = t),
+            Field::MusicBlock => self.set(|c| c.home.music_block = t),
             Field::Font => self.set(|c| c.look.font = t),
             Field::Github => {
                 // A pasted address of the profile is fine too.
