@@ -124,9 +124,18 @@ pub fn run(bench: bool, light: bool, live: bool) -> Result<()> {
         st.look = util::system_look();
         st.look.dark = !light;
         if bench { st.cfg.general.language = smooth_core::config::Lang::En; }
+        let carousel = std::env::args().any(|a| a == "carousel");
+        if carousel {
+            st.cfg.general.carousel = true;
+            st.cfg.general.top_line = true;
+            st.selected = 0;
+            st.wins = smooth_platform::wins::Lister::default().list();
+            st.switch = st.wins.iter().map(|w| w.hwnd).collect();
+        }
         if live { st.codex = None; }
         let mut motion = crate::app::App::appearance(&mut st);
         let mut shown = Shown::default();
+        if carousel { action(&mut st, &mut shown, key(52)); }
         let gfx = Gfx::new()?;
         let (link, rx) = crate::jobs::Link::new(util::id(h));
         let mut status = live.then(|| crate::codex::watch(link.post(crate::jobs::Msg::Codex))).flatten();
@@ -143,6 +152,7 @@ pub fn run(bench: bool, light: bool, live: bool) -> Result<()> {
         if !bench { let _ = ShowWindow(h, SW_SHOWNORMAL); }
         let mut hover = None;
         let mut tracking = false;
+        let mut focus = None;
         let mut beat = Instant::now();
         let mut samples = vec![];
         let ready = start.elapsed().as_micros();
@@ -174,6 +184,24 @@ pub fn run(bench: bool, light: bool, live: bool) -> Result<()> {
                             }
                         }
                     }
+                    WM_KEYDOWN if matches!(msg.wParam.0, 9 | 37 | 39) && shown.panel.as_ref().is_some_and(|p| p.what == What::Switcher) => {
+                        let back = msg.wParam.0 == 37 || msg.wParam.0 == 9 && util::pressed(windows::Win32::UI::Input::KeyboardAndMouse::VK_SHIFT);
+                        st.step_window(if back { -1 } else { 1 }, motion, true);
+                        dirty |= views::topic::VIEW;
+                        SetTimer(Some(h), 2, 10, None);
+                    }
+                    WM_TIMER if msg.wParam.0 == 2 => {
+                        dirty |= views::topic::VIEW;
+                        if st.slide.settled(Instant::now()) { let _ = KillTimer(Some(h), 2); }
+                    }
+                    WM_KEYDOWN if msg.wParam.0 == 9 => {
+                        view.with(&st, motion, Slot::Sheet, |cx, v| {
+                            let order = v.page.order();
+                            let next = focus.and_then(|p| order.iter().position(|x| *x == p)).map_or(0, |i| i + 1);
+                            focus = order.get(next).or_else(|| order.first()).copied();
+                            v.page.focus(cx, &v.what, focus)
+                        }).transpose()?;
+                    }
                     WM_KEYDOWN if msg.wParam.0 == 27 => act = Act::Close,
                     MOUSE_LEAVE => {
                         tracking = false;
@@ -181,18 +209,26 @@ pub fn run(bench: bool, light: bool, live: bool) -> Result<()> {
                         if st.top_card.take().is_some() { dirty |= views::topic::TOP; }
                     }
                     WM_KEYDOWN if (112..=120).contains(&msg.wParam.0) => act = key(msg.wParam.0 - 63),
-                    WM_CHAR if shown.panel.as_ref().is_some_and(|p| p.what == What::Start) => {
-                        let mut q = st.draft(Field::Search).to_owned();
+                    WM_CHAR if shown.panel.as_ref().is_some_and(|p| matches!(p.what, What::Switcher | What::Start)) => {
+                        let switcher = shown.panel.as_ref().is_some_and(|p| p.what == What::Switcher);
+                        let field = if switcher { Field::Filter } else { Field::Search };
+                        let mut q = st.draft(field).to_owned();
                         match char::from_u32(msg.wParam.0 as u32) {
                             Some('\u{8}') => { q.pop(); }
                             Some(c) if !c.is_control() && q.len() < 256 => q.push(c),
                             _ => continue,
                         }
-                        st.drafts.insert(Field::Search, smooth_core::edit::TextBox::new(&q));
-                        st.field = Some(Field::Search);
-                        st.selected = 0;
-                        st.results = crate::search::results(&st, &q);
-                        dirty |= views::topic::SEARCH;
+                        st.drafts.insert(field, smooth_core::edit::TextBox::new(&q));
+                        if switcher {
+                            let all: Vec<_> = st.wins.iter().map(|w| w.hwnd).filter(|h| !carousel || smooth_platform::wins::exists(*h)).collect();
+                            st.filter_windows(&all);
+                            dirty |= views::topic::VIEW | views::topic::EDIT;
+                        } else {
+                            st.field = Some(Field::Search);
+                            st.selected = 0;
+                            st.results = crate::search::results(&st, &q);
+                            dirty |= views::topic::SEARCH;
+                        }
                     }
                     WM_MOUSEMOVE | WM_LBUTTONUP | WM_RBUTTONUP => {
                         let (x, y) = view.point(msg.lParam.0 as i16 as i32, (msg.lParam.0 >> 16) as i16 as i32);
@@ -234,6 +270,9 @@ pub fn run(bench: bool, light: bool, live: bool) -> Result<()> {
                             sample = true;
                         } else if beat.elapsed() >= Duration::from_millis(900) {
                             beat = Instant::now();
+                            if carousel && st.retain_windows(|h| smooth_platform::wins::exists(*h)) {
+                                dirty |= views::topic::VIEW;
+                            }
                             let now = util::local_now();
                             if st.now / 60 != now / 60 { dirty |= views::topic::CLOCK; }
                             st.now = now;

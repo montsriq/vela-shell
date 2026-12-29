@@ -14,6 +14,11 @@ pub fn top_monitor(choice: &str, screens: &[Monitor]) -> Option<isize> {
     monitor.or_else(left).map(|m| m.id)
 }
 
+pub(crate) fn follow(pending: &mut Option<isize>, candidate: Option<isize>) -> Option<isize> {
+    let previous = std::mem::replace(pending, candidate);
+    candidate.filter(|id| previous == Some(*id))
+}
+
 pub(super) fn visible(here: bool, full: bool, maximized: bool, hide_maximized: bool, pinned: bool) -> bool {
     here && (pinned || !full && !(maximized && hide_maximized))
 }
@@ -90,6 +95,15 @@ mod tests {
 
     fn monitor(id: isize, x: i32, primary: bool, scale: f32) -> Monitor {
         Monitor { id, name: format!("DISPLAY{id}"), x, y: 0, w: 1920, h: 1080, primary, scale }
+    }
+
+    #[test]
+    fn following_waits_for_stable_cursor_and_resets_when_blocked() {
+        let mut pending = None;
+        for id in [Some(1), Some(2), None, Some(2)] {
+            assert_eq!(follow(&mut pending, id), None);
+        }
+        assert_eq!(follow(&mut pending, Some(2)), Some(2));
     }
 
     #[test]

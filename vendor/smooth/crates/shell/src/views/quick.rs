@@ -109,18 +109,19 @@ fn wide(ui: &mut Ui, r: Rect, glyph: char, title: &str, sub: &str, on: bool, act
     ui.p.fill(r, 17.0, if on { c.accent.alpha(0.24) } else { c.card });
     let s = ui.spot(r, &format!("{title}: {sub}"), 17.0, act);
     s.role = Role::Toggle(on);
-    let mut a = r.inset(11.0, 0.0);
+    let mut a = r.inset(12.0, 0.0);
     let i = a.cut_left(36.0).center(36.0, 36.0);
     ui.p.circle(i.cx(), i.cy(), 18.0, if on { c.accent } else { c.track });
     ui.p.icon(glyph, i, 16.0, if on { c.on_accent } else { c.text });
-    a.cut_left(10.0);
+    a.cut_left(8.0);
     if let Some(m) = more {
         let b = a.cut_right(22.0);
         ui.p.icon(g::RIGHT, b, 11.0, c.dim);
         ui.spot(rect(b.x - 6.0, r.y, r.right() - b.x + 6.0, r.h), &format!("{title}: {}", tr("more")), 17.0, m);
     }
-    ui.text(title, rect(a.x, a.cy() - 18.0, a.w, 18.0), 13.0, 600, c.text);
-    ui.text(sub, rect(a.x, a.cy() + 1.0, a.w, 16.0), 11.5, 400, c.dim);
+    let mut group = a.center(a.w, if sub.is_empty() { 20.0 } else { 36.0 });
+    ui.text(title, group.cut_top(20.0), 13.0, 600, c.text);
+    if !sub.is_empty() { ui.text(sub, group, 11.5, 400, c.dim); }
 }
 
 fn small(ui: &mut Ui, r: Rect, glyph: char, label: &str, on: Option<bool>, act: Act) {
@@ -194,7 +195,7 @@ fn main(ui: &mut Ui, mut a: Rect) {
     }
     let mut volume = a.cut_top(38.0);
     let button = volume.cut_right(38.0);
-    volume.cut_right(6.0);
+    volume.cut_right(8.0);
     ui.slider(volume, if st.sound.muted { 0.0 } else { st.sound.volume }, Some(volume_glyph(st)), tr("Volume"), Slide::Volume);
     a.cut_top(10.0);
 

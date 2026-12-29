@@ -1,5 +1,6 @@
 //! Settings. Each page is a list of rows; every change applies at once.
 use crate::tools;
+use smooth_compose::{Align, TextStyle};
 use super::welcome::mark;
 use crate::state::*;
 use crate::ui::*;
@@ -95,7 +96,7 @@ impl List<'_, '_, '_> {
         self.a.cut_top(8.0);
         let r = self.a.cut_top(28.0);
         if !self.dry {
-            self.ui.text(s, r.inset(4.0, 0.0), 12.5, 600, self.ui.c.dim);
+            self.ui.text(s, r.inset(ROW_PAD, 0.0), 12.5, 600, self.ui.c.dim);
         }
     }
     /// Inline controls use the padded content area. A switch uses the entire card.
@@ -103,19 +104,29 @@ impl List<'_, '_, '_> {
         self.card(title, sub, ctl).map(|r| r.inset(ROW_PAD, 0.0))
     }
     fn card(&mut self, title: &str, sub: &str, ctl: f32) -> Option<Rect> {
-        let r = self.a.cut_top(if sub.is_empty() { 50.0 } else { 62.0 }).inset(0.0, 3.0);
+        // Одинаковый расчёт при измерении прокрутки и при отрисовке.
+        let w = (self.a.w - ROW_PAD * 2.0 - ctl - 12.0).max(1.0);
+        let lines = if sub.is_empty() { 0.0 } else if self.ui.p.measure(sub, 12.0, 400) <= w { 18.0 } else {
+            self.ui.p.shared().measure(sub, 12.0, 400, Some(w)).1.ceil().max(18.0)
+        };
+        let height = (20.0 + lines + 18.0).max(44.0);
+        let r = self.a.cut_top(height + 8.0).inset(0.0, 4.0);
         if self.dry {
             return None;
         }
         let c = self.ui.c;
         self.ui.p.fill(r, ROW_RADIUS, c.card);
         let q = r.inset(ROW_PAD, 0.0);
-        let w = q.w - ctl - 14.0;
         if sub.is_empty() {
             self.ui.text(title, rect(q.x, q.y, w, q.h), 13.5, 400, c.text);
         } else {
             self.ui.text(title, rect(q.x, q.y + 9.0, w, 20.0), 13.5, 400, c.text);
-            self.ui.text(sub, rect(q.x, q.y + 29.0, w, 18.0), 12.0, 400, c.faint);
+            let hint = rect(q.x, q.y + 29.0, w, lines);
+            if lines > 18.0 {
+                self.ui.p.text(sub, hint, TextStyle { wrap: true, ..Ui::style(12.0, 400, c.dim, Align::Left) });
+            } else {
+                self.ui.text(sub, hint, 12.0, 400, c.dim);
+            }
         }
         Some(r)
     }
@@ -129,9 +140,27 @@ impl List<'_, '_, '_> {
     }
     fn pick(&mut self, title: &str, sub: &str, items: &[Pick]) {
         let w = items.iter().map(|i| self.ui.p.measure(i.0, 12.5, 600)).fold(0.0, f32::max) + 26.0;
-        let w = (w * items.len() as f32).min((self.a.w - 2.0 * ROW_PAD) * 0.62);
-        let Some(q) = self.row(title, sub, w) else { return };
-        let r = rect(q.right() - w, q.cy() - 17.0, w, 34.0);
+        let available = self.a.w - 2.0 * ROW_PAD;
+        let label = self.ui.p.measure(title, 13.5, 400).ceil() + 12.0;
+        let inline = (available - label).min(available * 0.68);
+        let hint_width = available - (w * items.len() as f32).min(inline) - 12.0;
+        let stacked = (w - 12.0) * items.len() as f32 > inline
+            || !sub.is_empty() && self.ui.p.measure(sub, 12.0, 400) > hint_width
+                && self.ui.p.shared().measure(sub, 12.0, 400, Some(hint_width)).1 > 36.0;
+        let r = if stacked {
+            let h = if sub.is_empty() { 0.0 } else { self.ui.p.shared().measure(sub, 12.0, 400, Some(available)).1.ceil() };
+            let r = self.a.cut_top(84.0 + h).inset(0.0, 4.0);
+            if self.dry { return; }
+            self.ui.p.fill(r, ROW_RADIUS, self.ui.c.card);
+            let mut a = r.inset(ROW_PAD, 8.0);
+            self.ui.text(title, a.cut_top(20.0), 13.5, 400, self.ui.c.text);
+            if !sub.is_empty() { self.ui.para(sub, a.cut_top(h), 12.0, self.ui.c.dim); }
+            a.cut_bottom(34.0)
+        } else {
+            let w = (w * items.len() as f32).min(inline);
+            let Some(q) = self.row(title, sub, w) else { return };
+            rect(q.right() - w, q.cy() - 17.0, w, 34.0)
+        };
         let v: Vec<_> = items.iter().map(|(l, on, f)| (l.to_string(), *on, Act::Set(f.clone()))).collect();
         let from = self.ui.out.spots.len();
         self.ui.segments(r, &v);
@@ -276,18 +305,21 @@ fn rows(l: &mut List, p: Page) {
                 "",
                 picks!(cfg.general.top_monitor, general.top_monitor;
                     tr("Left") => "left".to_owned(), tr("Primary") => "primary".to_owned(),
-                    tr("Right") => "right".to_owned(), tr("Off") => "off".to_owned()),
+                    tr("Right") => "right".to_owned(), tr("Cursor") => "cursor".to_owned(), tr("Off") => "off".to_owned()),
             );
             let g = &cfg.general;
+            l.toggle(tr("Thin line"), tr("Hover to open the island"), g.top_line, |c| c.general.top_line ^= true);
             l.toggle(tr("Automatic width"), tr("Fit the compact island to its contents"), g.top_auto_width, |c| c.general.top_auto_width ^= true);
-            let pinned = g.top_over_fullscreen;
+            let follows = g.top_monitor == "cursor";
+            let pinned = g.top_over_fullscreen && !follows;
             let hide = g.top_hide_maximized;
-            let hint = if pinned { "Stay above windows, including F11" } else if hide { "Hide over maximised windows and F11" } else { "Hide only in full screen" };
-            l.pick(tr("Island visibility"), tr(hint), &[
+            let hint = if follows { "Follow the pointer between screens, except in full screen" } else if pinned { "Stay above windows, including F11" } else if hide { "Hide over maximised windows and F11" } else { "Hide only in full screen" };
+            let modes: [Pick; 3] = [
                 (tr("Auto-hide"), hide && !pinned, Rc::new(|c| { c.general.top_hide_maximized = true; c.general.top_over_fullscreen = false; })),
                 (tr("Above windows"), !hide && !pinned, Rc::new(|c| { c.general.top_hide_maximized = false; c.general.top_over_fullscreen = false; })),
                 (tr("Always"), pinned, Rc::new(|c| { c.general.top_hide_maximized = false; c.general.top_over_fullscreen = true; })),
-            ]);
+            ];
+            l.pick(tr("Island visibility"), tr(hint), if follows { &modes[..2] } else { &modes });
             l.toggle(tr("Second activity"), tr("Music controls, Codex or a timer beside the main card"), g.top_secondary, |c| c.general.top_secondary ^= true);
             l.toggle(tr("Brief alerts"), tr("Task completed, timer finished or audio output changed"), g.top_briefs, |c| c.general.top_briefs ^= true);
             l.toggle(tr("File shelf"), tr("Drop files on the island, then drag them out to copy"), g.top_shelf, |c| c.general.top_shelf ^= true);
@@ -449,6 +481,8 @@ fn rows(l: &mut List, p: Page) {
             l.section(tr("Taken over from Windows"));
             l.toggle(tr("Windows key"), tr("Start, Win+1–9, Win+A, Win+B, Win+S"), cfg.general.win_key, |c| c.general.win_key ^= true);
             l.toggle("Alt+Tab", tr("Live window switcher; type to filter, Del closes"), cfg.general.alt_tab, |c| c.general.alt_tab ^= true);
+            l.pick(tr("Window layout"), "", picks!(cfg.general.carousel, general.carousel;
+                tr("Grid") => false, tr("Carousel") => true));
             l.toggle(tr("Volume keys"), tr("The pill shows the volume instead of the Windows bubble"), cfg.general.media_keys, |c| c.general.media_keys ^= true);
             l.toggle(
                 "Win+V",

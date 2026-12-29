@@ -70,6 +70,8 @@ pub enum Tick {
     /// Icons of what is being started hop again.
     Hop,
     Switcher,
+    Slide,
+    FollowTop,
     Apps,
     Files,
     Towns,
@@ -214,6 +216,7 @@ pub struct App {
     pub taking: Option<crate::clips::Taking>,
     /// Bring what is selected into view after the next painting.
     pub reveal: bool,
+    pub follow_candidate: Option<isize>,
     apps_at: Option<Instant>,
     /// How long to wait before each further look at them, the next one last.
     apps_again: Vec<u64>,
@@ -317,6 +320,7 @@ impl App {
             sketch: None,
             taking: None,
             reveal: false,
+            follow_candidate: None,
             apps_at: None,
             apps_again: vec![],
             pins_were: vec![],
@@ -418,6 +422,7 @@ impl App {
 
     /// Repaint what changed and find out when something happens next.
     fn settle(&mut self) -> Option<Instant> {
+        let sliding = self.panel() == Some(&What::Switcher) && self.st.cfg.general.carousel && !self.st.slide.settled(Instant::now());
         if self.dirty != 0 {
             if self.dirty & topic::TIMER != 0 && self.st.quiet()
                 && (self.st.code.is_some() || self.st.toast.is_some() || !self.st.banners.is_empty())
@@ -441,6 +446,7 @@ impl App {
             self.refresh(dirty);
         }
         let now = Instant::now();
+        if sliding { self.after(Tick::Slide, 8); }
         let mut next = None::<Instant>;
         for s in &mut self.screens {
             if let Some(t) = s.tick(now) {
@@ -683,6 +689,8 @@ impl App {
             }
             Tick::Hop => self.hop(),
             Tick::Switcher => self.open_switcher(),
+            Tick::FollowTop => self.follow_top(),
+            Tick::Slide => self.dirty |= topic::VIEW,
             Tick::Apps => {
                 self.apps_at = None;
                 self.refresh_apps();
@@ -1246,7 +1254,15 @@ impl App {
         let monitors = self.monitors();
         if monitors.is_empty() { return Err(windows::Win32::Foundation::E_FAIL.into()); }
         let mut screens = Vec::with_capacity(monitors.len());
-        let top = crate::overlay::top_monitor(&self.st.cfg.general.top_monitor, &monitors);
+        let choice = &self.st.cfg.general.top_monitor;
+        let mut top = crate::overlay::top_monitor(choice, &monitors);
+        self.follow_candidate = None;
+        if choice == "cursor" {
+            let (x, y) = util::cursor();
+            let id = util::monitor_at(x, y);
+            if monitors.iter().any(|m| m.id == id) { top = Some(id); }
+            self.after(Tick::FollowTop, 120);
+        }
         self.st.mirrored = power::mirrored();
         // Раскладка включает и экраны без панели задач.
         let mut all = util::monitors();
@@ -1433,6 +1449,10 @@ impl App {
         }
         st.attention.retain(|h| owner.contains_key(h));
         (st.wins, st.owner, st.tasks) = (list, owner, tasks);
+        if !self.switch_all.is_empty() {
+            self.switch_all.retain(|h| st.wins.iter().any(|w| w.hwnd == *h));
+            if st.retain_windows(|h| self.switch_all.contains(h)) { self.dirty |= topic::VIEW; }
+        }
         self.arrange_space(false);
         self.activated();
         if let Some(p) = &self.passing {
@@ -1769,6 +1789,7 @@ impl App {
         self.close_menu();
         self.shown.tip = None;
         let Some(p) = self.shown.panel.take() else { return };
+        if p.what == What::Switcher && !self.switch_all.is_empty() { self.end_switch(); }
         self.commit_field();
         self.set_field(None);
         self.forget_password();

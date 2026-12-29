@@ -15,7 +15,9 @@ struct Item {
     bad: bool,
 }
 const ROW: f32 = 34.0;
-const GAP: f32 = 9.0;
+const GAP: f32 = 12.0;
+const PAD: f32 = 8.0;
+const INSET: f32 = 12.0;
 /// Marks a line that only says something.
 const QUESTION: char = ' ';
 
@@ -204,28 +206,28 @@ pub fn size(st: &State, sh: &Shared, ctx: Ctx, m: &Menu) -> (f32, f32) {
     let v = items(st, ctx.monitor, m);
     let w = v.iter().flatten().map(|i| sh.measure(&i.label, 13.0, if i.glyph == QUESTION { 600 } else { 400 }, None).0 - if i.glyph == QUESTION { 28.0 } else { 0.0 });
     let w = w.fold(120.0, f32::max).min(320.0);
-    (w.ceil() + 68.0, v.iter().map(|i| if i.is_some() { ROW } else { GAP }).sum::<f32>() + 14.0)
+    (w.ceil() + 2.0 * (PAD + INSET) + 28.0, v.iter().map(|i| if i.is_some() { ROW } else { GAP }).sum::<f32>() + 2.0 * PAD)
 }
 
 pub fn draw(ui: &mut Ui, m: &Menu) {
     let c = ui.c;
-    let mut a = ui.p.area().inset(7.0, 7.0);
+    let mut a = ui.p.area().inset(PAD, PAD);
     for i in items(ui.st, ui.ctx.monitor, m) {
         let Some(i) = i else {
             let r = a.cut_top(GAP);
-            ui.p.fill(rect(r.x + 8.0, r.cy() - 0.5, r.w - 16.0, 1.0), 0.0, c.line);
+            ui.p.fill(rect(r.x + INSET, r.cy() - 0.5, r.w - 2.0 * INSET, 1.0), 0.0, c.line);
             continue;
         };
         let r = a.cut_top(ROW);
         if i.glyph == QUESTION {
-            ui.text(&i.label, r.inset(11.0, 0.0), 13.0, 600, c.text);
+            ui.text(&i.label, r.inset(INSET, 0.0), 13.0, 600, c.text);
             continue;
         }
         let s = ui.spot(r, &i.label, 11.0, i.act);
         if let Act::App(id) = &s.act {
             s.alt = Act::Open(What::Menu(Menu::App(id.clone())));
         }
-        let mut q = r.inset(11.0, 0.0);
+        let mut q = r.inset(INSET, 0.0);
         let col = if i.bad { c.bad } else { c.text };
         ui.p.icon(i.glyph, q.cut_left(16.0), 14.0, if i.bad { c.bad } else { c.dim });
         q.cut_left(12.0);

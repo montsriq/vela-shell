@@ -151,7 +151,7 @@ pub struct General {
     pub language: Lang,
     pub name: String,
     pub size: Size,
-    /// Экран верхнего острова: left, primary, right, имя дисплея Windows или off.
+    /// Экран верхнего острова: left, primary, right, cursor, имя дисплея Windows или off.
     pub top_monitor: String,
     pub top_pin: Option<Card>,
     pub top_secondary: bool,
@@ -173,6 +173,8 @@ pub struct General {
     pub layout_cursor: bool,
     pub win_key: bool,
     pub alt_tab: bool,
+    pub carousel: bool,
+    pub top_line: bool,
     pub media_keys: bool,
     /// Win+V opens our list of copied things.
     pub clips_key: bool,
@@ -390,6 +392,8 @@ impl Default for General {
             layout_cursor: false,
             win_key: true,
             alt_tab: true,
+            carousel: false,
+            top_line: false,
             media_keys: true,
             clips_key: true,
             clock: Clock::Auto,
@@ -616,6 +620,21 @@ mod tests {
             g.layout_cursor = mask & 4 != 0;
             assert_eq!(Config::parse(&toml::to_string(&cfg).unwrap()).general, cfg.general);
         }
+    }
+
+    #[test]
+    fn switcher_and_cursor_island_round_trip() {
+        let mut cfg = Config::parse("");
+        assert!(!cfg.general.carousel && !cfg.general.top_line);
+        assert_eq!(cfg.general.top_monitor, "left");
+        cfg.general.carousel = true;
+        cfg.general.top_line = true;
+        cfg.general.top_monitor = "cursor".into();
+        let file = std::env::temp_dir().join(format!("vela-switcher-{}.toml", std::process::id()));
+        cfg.save(&file).unwrap();
+        let restored = Config::load(&file);
+        std::fs::remove_file(file).unwrap();
+        assert_eq!(restored.general, cfg.general);
     }
 
     #[test]

@@ -71,7 +71,7 @@ pub fn run(args: &[String]) -> Result<()> {
         let out = args.get(1).cloned().unwrap_or("out.png".into());
         // The first pass finds out which pictures are needed.
         for _ in 0..2 {
-            let (w, h, px) = paint(&gfx, &st, &list, scale, has("end"))?;
+            let (w, h, px) = paint(&gfx, &st, &list, scale, has("end"), has("narrow"))?;
             let wanted: Vec<String> = st.wanted.borrow_mut().drain().collect();
             for k in wanted {
                 let i = crate::icons::load(&k).map(|p| Bitmap::new(p.w, p.h, p.bgra));
@@ -253,6 +253,8 @@ pub(crate) fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             st.update = new_version();
             What::Home
         }
+        "line" => { st.cfg.general.top_line = true; What::Top(None) }
+        "carousel" => { st.cfg.general.carousel = true; st.selected = 0; What::Switcher }
         "switcher" => What::Switcher,
         "windows" => What::Windows("Notes".into()),
         "media-preview" | "media-paused" => {
@@ -646,9 +648,10 @@ fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect, end: bool) -> 
     });
     out
 }
-fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], scale: f32, end: bool) -> Result<(u32, u32, Vec<u8>)> {
+fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], scale: f32, end: bool, narrow: bool) -> Result<(u32, u32, Vec<u8>)> {
     let sh = &gfx.shared;
     let mut ctx = Ctx { apps: 10, monitor: 1, w: 1920.0, h: 1080.0 };
+    if narrow { ctx.w = 760.0; ctx.h = 600.0; }
     let (w, h) = match list.first() {
         None => (1920.0, 130.0),
         Some(x) => {

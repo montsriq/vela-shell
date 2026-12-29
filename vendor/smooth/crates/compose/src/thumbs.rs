@@ -36,6 +36,7 @@ struct Pic {
     /// The place it was given, and the part of it that it fills.
     at: Rect,
     fills: Rect,
+    size: (f32, f32),
     k: f32,
     id: isize,
     /// Only with rounded corners.
@@ -63,14 +64,16 @@ impl Thumbs {
     }
     /// Show exactly these windows at these places, in pixels of our window. Each is fitted inside its place.
     pub fn show(&mut self, list: &[(isize, Rect)], radius: f32) {
+        self.update(list, radius, false);
+    }
+    pub fn update(&mut self, list: &[(isize, Rect)], radius: f32, scaling: bool) {
         if self.shown.len() == list.len() && self.shown.iter().zip(list).all(|(a, b)| a.source == b.0 && a.at == b.1) {
             return;
         }
         let mut old = std::mem::take(&mut self.shown);
         for (source, at) in list {
-            // Starting over makes it blink, so one that has only moved is moved. Rounding to whole
-            // pixels may have changed its size by one.
-            let same = |p: &Pic| p.source == *source && (p.at.w - at.w).abs() < 1.5 && (p.at.h - at.h).abs() < 1.5;
+            // При масштабировании карусели сохраняем регистрацию DWM.
+            let same = |p: &Pic| p.source == *source && (scaling || (p.at.w - at.w).abs() < 1.5 && (p.at.h - at.h).abs() < 1.5);
             let pic = match old.iter().position(same) {
                 Some(i) => Some(old.remove(i).moved(*at)),
                 None => self.add(*source, *at, radius),
@@ -137,12 +140,12 @@ impl Thumbs {
                     let v = IUnknown::from_raw(v);
                     if let Ok(page) = place(t, &v, q, k, (w, h), radius) {
                         let _ = DwmUnregisterThumbnail(plain);
-                        return Some(Pic { source: src, at, fills: q, k, id, page: Some(page) });
+                        return Some(Pic { source: src, at, fills: q, size: (w, h), k, id, page: Some(page) });
                     }
                     let _ = DwmUnregisterThumbnail(id);
                 }
             }
-            let p = Pic { source: src, at, fills: q, k, id: plain, page: None };
+            let p = Pic { source: src, at, fills: q, size: (w, h), k, id: plain, page: None };
             p.put();
             Some(p)
         }
@@ -151,7 +154,10 @@ impl Thumbs {
 
 impl Pic {
     fn moved(mut self, at: Rect) -> Pic {
-        self.fills = self.fills.offset(at.x - self.at.x, at.y - self.at.y);
+        let (w, h) = self.size;
+        self.k = (at.w / w).min(at.h / h).min(1.0);
+        let q = at.center((w * self.k).round(), (h * self.k).round());
+        self.fills = rect(q.x.round(), q.y.round(), q.w, q.h);
         self.at = at;
         self.put();
         self

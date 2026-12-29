@@ -253,6 +253,21 @@ impl App {
         }
     }
 
+    pub(crate) fn follow_top(&mut self) {
+        if self.st.cfg.general.top_monitor != "cursor" || self.screens.len() < 2 { return; }
+        self.after(Tick::FollowTop, 120);
+        let blocked = self.st.top_card.is_some() || self.shown.cargo.is_some() || self.taking.is_some()
+            || self.waiting(Tick::TopOpen) || !self.st.banners.is_empty()
+            || [VK_LBUTTON, VK_RBUTTON, VK_MBUTTON].into_iter().any(util::pressed);
+        let id = self.here();
+        let candidate = (!blocked && self.screens.iter().any(|s| s.m.id == id && !s.top_here)).then_some(id);
+        if let Some(target) = crate::overlay::follow(&mut self.follow_candidate, candidate) {
+            for s in &mut self.screens { s.top_here = s.m.id == target; }
+            self.look_around();
+            self.dirty |= topic::TOP;
+        }
+    }
+
     pub(crate) fn collapse_top(&mut self) {
         self.cancel(Tick::TopOpen);
         self.cancel(Tick::TopClose);
@@ -312,7 +327,7 @@ impl App {
         win::text_cursor(spot.as_ref().is_some_and(|s| s.role == Role::Field));
         // Pointing chooses in the switcher only after the cursor has moved.
         if let (Some(What::Switcher), Some(Act::Window(w))) = (self.panel(), spot.as_ref().map(|s| &s.act)) {
-            if self.switch_cursor.is_none() {
+            if self.switch_cursor.is_none() && !self.st.cfg.general.carousel {
                 if let Some(i) = self.st.switch.iter().position(|x| x == w).filter(|i| *i != self.st.selected) {
                     self.st.selected = i;
                     self.dirty |= topic::VIEW;
@@ -1099,7 +1114,8 @@ impl App {
                 self.volume_shown();
             }
             Key::Switch(back) => {
-                if self.st.switch.is_empty() {
+                if self.switch_all.is_empty() {
+                    self.st.slide.set(0.0);
                     self.windows();
                     self.switch_all = self.st.wins.iter().map(|w| w.hwnd).collect();
                     self.st.switch = self.switch_all.clone();
@@ -1112,7 +1128,7 @@ impl App {
             }
             Key::SwitchKey(k) => self.switch_key(VIRTUAL_KEY(k)),
             Key::SwitchDone => {
-                let to = self.st.switch.get(self.st.selected).copied();
+                let to = self.st.switch.get(self.st.selected).copied().filter(|h| wins::exists(*h));
                 self.end_switch();
                 if let Some(h) = to {
                     wins::activate(h);
@@ -1123,7 +1139,7 @@ impl App {
     fn choose(&mut self, by: isize) {
         let n = self.st.switch.len();
         if n > 0 {
-            self.st.selected = (self.st.selected as isize + by).rem_euclid(n as isize) as usize;
+            self.st.step_window(by, self.motion, self.panel() == Some(&What::Switcher));
             self.dirty |= topic::VIEW;
         }
     }
@@ -1147,13 +1163,13 @@ impl App {
             VK_ESCAPE => return self.end_switch(),
             VK_LEFT => return self.choose(-1),
             VK_RIGHT => return self.choose(1),
+            VK_UP | VK_DOWN if self.st.cfg.general.carousel => return self.choose(if k == VK_UP { -1 } else { 1 }),
             VK_UP | VK_DOWN => return self.go_switcher(if k == VK_UP { -1.0 } else { 1.0 }),
             VK_DELETE => {
                 if let Some(h) = self.st.switch.get(self.st.selected).copied() {
                     wins::close(h);
-                    self.st.switch.retain(|x| *x != h);
+                    self.st.retain_windows(|x| *x != h);
                     self.switch_all.retain(|x| *x != h);
-                    self.st.selected = self.st.selected.min(self.st.switch.len().saturating_sub(1));
                     self.dirty |= topic::VIEW;
                 }
                 return;
@@ -1191,16 +1207,7 @@ impl App {
         }
     }
     fn filter_switcher(&mut self) {
-        let q = self.st.draft(Field::Filter).trim().to_string();
-        let st = &self.st;
-        let fits = |h: &isize| {
-            let Some(w) = st.wins.iter().find(|w| w.hwnd == *h) else { return false };
-            let app = st.owner.get(h).map(|o| st.app_name(o)).unwrap_or_default();
-            q.is_empty() || smooth_core::search::score(&q, &app).max(smooth_core::search::score(&q, &w.title)).is_some()
-        };
-        let v: Vec<isize> = self.switch_all.iter().filter(|h| fits(h)).copied().collect();
-        self.st.switch = v;
-        self.st.selected = 0;
+        self.st.filter_windows(&self.switch_all);
         self.dirty |= topic::VIEW | topic::EDIT;
         if self.waiting(Tick::Switcher) {
             self.later(Tick::Switcher, 0);

@@ -29,7 +29,7 @@ impl Parts {
     fn includes(self, section: &str, key: &str) -> bool {
         let group = match section {
             "general" if key.starts_with("top_") => Self::ISLAND,
-            "general" if matches!(key, "win_key" | "alt_tab" | "media_keys" | "clips_key") => 1 << 9,
+            "general" if matches!(key, "win_key" | "alt_tab" | "carousel" | "media_keys" | "clips_key") => 1 << 9,
             "general" => 1,
             "look" => 1 << 1,
             "bar" if matches!(key, "pins" | "start_pins" | "tray_pins" | "icons" | "hidden_apps" | "group" | "hide_for") => Self::PINS,

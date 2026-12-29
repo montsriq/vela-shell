@@ -1,6 +1,7 @@
 //! One screen: its two windows, the islands and whatever is open above them.
 mod top;
 pub use top::top_monitor;
+pub(crate) use top::follow;
 
 use crate::clips::Flight;
 use crate::layout;
@@ -465,7 +466,12 @@ impl Overlay {
             }
         }
         self.haul(st, motion, shown.cargo.as_ref(), dirty)?;
-        if self.input != 0 && self.cargo.is_none() {
+        if self.cargo.is_none() && st.cfg.general.carousel && self.sheet.as_ref().is_some_and(|s| s.what == What::Switcher) {
+            self.thumbs_at = None;
+            self.thumbs.update(&self.wanted_pictures(), 9.0 * self.scale, true);
+        } else if self.input == 0 {
+            self.thumbs.clear();
+        } else if self.cargo.is_none() {
             self.pictures(motion);
         }
         self.mask(st);
@@ -753,7 +759,7 @@ impl Overlay {
     }
     /// Развёрнутое окно может скрыть остров, но нижний край остаётся активным до настоящего полного экрана.
     pub fn keep_off(&mut self, st: &State, full: bool, maximized: bool) -> bool {
-        let visible = top::visible(self.top_here, full, maximized, st.cfg.general.top_hide_maximized, st.cfg.general.top_over_fullscreen);
+        let visible = top::visible(self.top_here, full, maximized, st.cfg.general.top_hide_maximized, st.cfg.general.top_over_fullscreen && st.cfg.general.top_monitor != "cursor");
         let changed = self.shows_top() != visible;
         let banner_changed = self.kept_off != full && self.top_here && !st.banners.is_empty();
         if self.kept_off == full && !changed {

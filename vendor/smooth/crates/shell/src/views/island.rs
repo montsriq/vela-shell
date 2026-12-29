@@ -64,6 +64,7 @@ pub fn size(st: &State, sh: &Shared, card: Option<Card>) -> (f32, f32) {
         let link = card == Some(Card::Codex) && st.codex.as_ref().is_some_and(|s| s.thread.is_some());
         return (506.0, 204.0 + strip::height(st) + if shelf { 50.0 } else { 0.0 } + if link { 46.0 } else { 0.0 });
     }
+    if st.cfg.general.top_line { return (112.0, 10.0); }
     (compact_width(st, |s, size, weight| sh.measure(s, size, weight, None).0.ceil()), 38.0)
 }
 
@@ -138,6 +139,12 @@ fn symbol(ui: &mut Ui, s: &Status, r: Rect) {
 }
 
 fn compact(ui: &mut Ui) {
+    if ui.st.cfg.general.top_line {
+        let r = ui.p.area();
+        ui.spot(r, &title(ui.st, None), r.h / 2.0, Act::Card(preferred(ui.st)));
+        ui.p.fill(r.center(52.0, 2.0), 1.0, ui.c.dim);
+        return;
+    }
     let (st, c) = (ui.st, ui.c);
     let card = preferred(st);
     let r = ui.p.area();
@@ -237,7 +244,11 @@ fn codex(ui: &mut Ui, mut r: Rect) {
         let button = row.cut_right(172.0);
         ui.button(button, Some(g::WINDOW), "Открыть сессию", Kind::Normal, Act::Url(format!("codex://threads/{id}")));
         if !s.remaining.is_empty() {
-            ui.text(&format!("Осталось   {}", s.remaining), row, 13.0, 600, c.text);
+            row.cut_right(8.0);
+            let label = "Осталось";
+            let w = ui.p.measure(label, 12.5, 400).ceil() + 8.0;
+            ui.text(label, row.cut_left(w), 12.5, 400, c.dim);
+            ui.text(&s.remaining, row, 13.0, 600, c.text);
         }
     }
     ui.card(r);
@@ -245,14 +256,18 @@ fn codex(ui: &mut Ui, mut r: Rect) {
     let mut top = a.cut_top(24.0);
     symbol(ui, s, top.cut_left(20.0));
     top.cut_left(8.0);
-    ui.text(&capital(&s.stage), top, 13.0, 600, c.text);
+    ui.text(&capital(&s.stage), top, 13.0, 600, c.dim);
     let task = a.cut_top(40.0);
     if ui.p.measure(&s.title, 19.0, 600) > task.w {
-        ui.p.text(&s.title, task, TextStyle { wrap: true, ..Ui::style(15.0, 600, c.text, Align::Left) });
+        let h = ui.p.shared().measure(&s.title, 15.0, 600, Some(task.w)).1.ceil().min(task.h);
+        ui.p.text(&s.title, task.center(task.w, h), TextStyle { wrap: true, ..Ui::style(15.0, 600, c.text, Align::Left) });
     } else {
         ui.text(&s.title, task, 19.0, 600, c.text);
     }
-    ui.text(&format!("Активных сессий  {}", s.count), a.cut_left(196.0), 12.5, 400, c.dim);
+    let label = "Активных сессий";
+    let w = ui.p.measure(label, 12.5, 400).ceil() + 8.0;
+    ui.text(label, a.cut_left(w), 12.5, 400, c.dim);
+    ui.text(&s.count.to_string(), a.cut_left(40.0), 14.5, 600, c.text);
     if let Some(duration) = elapsed(s, utc_now()) {
         let w = ui.p.measure(&duration, 14.5, 600) + 8.0;
         ui.right(&duration, a.cut_right(w), 14.5, 600, c.text);
