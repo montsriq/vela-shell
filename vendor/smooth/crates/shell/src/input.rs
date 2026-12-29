@@ -18,6 +18,13 @@ use std::sync::atomic::Ordering::Relaxed;
 use std::time::{Duration, Instant};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 
+fn note_hover<'a>(st: &State, slot: Slot, act: &'a Act) -> Option<&'a str> {
+    match (slot, act) {
+        (Slot::Bar(Island::Apps), Act::App(id) | Act::Toggle(What::AppNotes(id))) if st.badges.contains_key(id) => Some(id),
+        _ => None,
+    }
+}
+
 // Не применяем клик к другой сессии или новому сообщению под курсором.
 fn press_key(label: &str, act: &Act) -> String {
     match act {
@@ -318,7 +325,7 @@ impl App {
         // Whoever has just called the bar is still looking for something, not pointing at it.
         let calling = self.revealed.is_some() && self.screens.iter().any(|s| self.at_edge(s));
         let rest = if calling { 1000 } else { 450 };
-        if let Some((Act::Toggle(What::AppNotes(id)), _)) = &spot {
+        if let Some(id) = spot.as_ref().and_then(|(act, _)| note_hover(&self.st, hit?.1, act)) {
             if self.soft || self.shown.panel.is_none() {
                 self.cancel(Tick::Unhover);
                 let same = matches!(self.panel(), Some(What::AppNotes(app)) if id == app)
@@ -345,6 +352,8 @@ impl App {
                     self.after(Tick::Tip, 60);
                 }
                 _ if over_it => self.cancel(Tick::Unhover),
+                // Даём пересечь зазор между значком и списком, не закрывая его под курсором.
+                (_, Some(What::AppNotes(_))) => self.after(Tick::Unhover, 400),
                 _ => self.after(Tick::Unhover, 260),
             }
             if windows.is_none() && spot.as_ref().is_some_and(|s| s.1.is_some()) {
@@ -372,9 +381,9 @@ impl App {
         }
         let Some((s, r)) = self.screens[n].spot(slot, place).map(|(s, r)| (s.clone(), r)) else { return };
         let mon = self.screens[n].m.id;
-        if let (Act::Toggle(What::AppNotes(id)), Slot::Bar(Island::Apps)) = (&s.act, slot) {
-            if (self.soft || self.shown.panel.is_none()) && self.st.badges.contains_key(id) {
-                self.open_soft(What::AppNotes(id.clone()), mon, r);
+        if let Some(id) = note_hover(&self.st, slot, &s.act) {
+            if self.soft || self.shown.panel.is_none() {
+                self.open_soft(What::AppNotes(id.to_owned()), mon, r);
             }
             return;
         }
@@ -1283,6 +1292,23 @@ fn pointer_moved(origin: &mut Option<(i32, i32)>, at: (i32, i32)) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn icon_and_badge_reopen_the_same_list_until_it_is_empty() {
+        let mut st = crate::render::demo(true, None, None);
+        let slot = Slot::Bar(Island::Apps);
+        let icon = Act::App("Chrome".into());
+        let badge = Act::Toggle(What::AppNotes("Chrome".into()));
+        st.badges.insert("Chrome".into(), vec![1, 2, 3, 4]);
+        for act in [&badge, &icon, &icon, &badge] {
+            assert_eq!(note_hover(&st, slot, act), Some("Chrome"));
+        }
+        assert_eq!(note_hover(&st, Slot::Pop, &icon), None);
+        assert_eq!(note_hover(&st, slot, &Act::App("Mail".into())), None);
+        st.badges.remove("Chrome");
+        assert_eq!(note_hover(&st, slot, &icon), None);
+        assert_eq!(note_hover(&st, slot, &badge), None);
+    }
 
     #[test]
     fn a_replaced_notification_cancels_the_click() {

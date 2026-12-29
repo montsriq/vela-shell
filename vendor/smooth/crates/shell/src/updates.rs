@@ -60,9 +60,9 @@ pub fn installed() -> Release {
     Release {
         version,
         notes: vec![
-            Note::Item(tr("Opening a dialog in maximized BAZIS keeps the dock hidden.").into()),
-            Note::Item(tr("The dock on the other screen stays hidden over full-screen video.").into()),
-            Note::Item(tr("Your auto-hide settings stay the same.").into()),
+            Note::Item(tr("Hover over the app icon or its badge to see notifications.").into()),
+            Note::Item(tr("Dismiss one notification or clear the list for that app.").into()),
+            Note::Item(tr("Window previews return when the list is empty.").into()),
             Note::Item(tr("Reopen these notes any time in Settings → About.").into()),
         ],
         page: format!("https://github.com/{REPO}/releases/tag/v{version}"),
@@ -74,7 +74,7 @@ pub fn notice(seconds: u32) -> Toast {
     let note = smooth_platform::notify::Note {
         id: 0, app: smooth_core::APP.into(), aumid: String::new(),
         title: tr("Vela Shell {} installed").replace("{}", &Version::own().to_string()),
-        body: tr("Dock visibility in BAZIS").into(),
+        body: tr("Notifications on hover").into(),
         at: util::now(), face: None, link: None,
     };
     Toast { note, until: Instant::now() + Duration::from_secs(seconds as u64), to: To::Update }

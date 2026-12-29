@@ -1,8 +1,8 @@
-# Vela Shell 1.0.10
+# Vela Shell 1.0.11
 
 Живые обои «Wavy Grass · Туман» включены с разрешения владельца. В составе проекта используются Google Sans и Google Sans Flex по SIL Open Font License 1.1. Уведомления и лицензии шрифтов находятся рядом с ними в assets/wavy_grass_clock_v2.
 
-Vela Shell © 2026 montsriq. Независимая модификация от 28 декабря 2026 года. Windows — товарный знак Microsoft.
+Vela Shell © 2026 montsriq. Независимая модификация от 29 декабря 2026 года. Windows — товарный знак Microsoft.
 
 * За основу оболочки взят [Smooth v0.5.0](https://github.com/fursonek/smooth/tree/42bcc18a8b64c7e0c5b82c5d0191aff53a04daea), © Smooth contributors. Объединённая оболочка Vela Shell распространяется под GPL-3.0-only без гарантий. См. [лицензию](vendor/smooth/LICENSE).
 * Утилиты и общие модули [WinRust](https://github.com/HuhDept/WinRust) © 2026 Lemxy и [участники](CONTRIBUTORS.md) сохраняют выбор MIT или Apache-2.0. Независимые библиотеки Smooth compose, motion, shapes сохраняют исходные лицензии MIT и Apache-2.0.
@@ -12,4 +12,4 @@ Vela Shell © 2026 montsriq. Независимая модификация от 
 * Погода предоставлена [Open-Meteo](https://open-meteo.com/) по [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Прогноз отображается в сокращённом виде.
 * [Arke](https://github.com/Koimsurai/Arke), [Frame Rust](https://github.com/aliumutidiz/frame-rust), [Filee](https://github.com/KnifeLemon/Filee) и [Roomy](https://github.com/krezio/roomy) распространяются авторами отдельно на собственных условиях. По выбору пользователя мастер загружает оригинальные установщики с GitHub.
 * [Geek Uninstaller Free](https://geekuninstaller.com/download) предназначен только для личного использования. Архив загружается с сайта автора только по выбору пользователя. Программа не входит в дистрибутив Vela Shell.
-* [Соответствующие исходники и сценарий сборки](https://github.com/montsriq/vela-shell/tree/v1.0.10) доступны бесплатно. В каждом выпуске есть архив исходного кода для его тега.
+* [Соответствующие исходники и сценарий сборки](https://github.com/montsriq/vela-shell/tree/v1.0.11) доступны бесплатно. В каждом выпуске есть архив исходного кода для его тега.
