@@ -119,6 +119,10 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
         let (x, y) = ((l.0 & 0xffff) as i16 as i32, (l.0 >> 16 & 0xffff) as i16 as i32);
         let [shell, explorer, call] = IDS.get();
         match m {
+            WM_NCDESTROY => {
+                let _ = RemovePropW(h, w!("NonRudeHWND"));
+                return DefWindowProcW(h, m, w, l);
+            }
             WM_MOUSEMOVE => {
                 if WATCHED.replace(me) != me {
                     let mut t = TRACKMOUSEEVENT { cbSize: size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: TME_LEAVE, hwndTrack: h, dwHoverTime: 0 };
@@ -267,6 +271,11 @@ pub fn pair(x: i32, y: i32, w: i32, h: i32) -> Result<(isize, isize)> {
             return Err(E_FAIL.into());
         }
         for h in [show, input] {
+            // До первого показа исключаем оба слоя из полноэкранного правила «Не беспокоить».
+            SetPropW(h, w!("NonRudeHWND"), Some(HANDLE(std::ptr::without_provenance_mut(1)))).inspect_err(|_| {
+                destroy(id(input));
+                destroy(id(show));
+            })?;
             let on = BOOL(1);
             use windows::Win32::Graphics::Dwm::*;
             let _ = DwmSetWindowAttribute(h, DWMWA_USE_HOSTBACKDROPBRUSH, &on as *const _ as _, 4);
@@ -380,6 +389,18 @@ pub fn call(c: Call) -> Option<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn both_overlays_opt_out_of_fullscreen_before_show() {
+        register().unwrap();
+        let (show, input) = pair(-1920, 0, 1920, 1080).unwrap();
+        let flags = [show, input].map(|h| unsafe {
+            (IsWindowVisible(hwnd(h)).as_bool(), GetPropW(hwnd(h), w!("NonRudeHWND")).0 as usize)
+        });
+        destroy(input);
+        destroy(show);
+        assert_eq!(flags, [(false, 1); 2]);
+    }
 
     #[test]
     fn rejected_input_region_is_released_without_showing_a_window() {
