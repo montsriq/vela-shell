@@ -114,6 +114,22 @@ fn desktop_to_laptop_keeps_preferences_and_local_private_data() {
 }
 
 #[test]
+fn workspace_transfer_preserves_other_groups_and_rejects_paths() {
+    let mut pc = Config::default();
+    let r = smooth_core::rect(0.,0.,1024.,768.);
+    let slot = smooth_core::spaces::Slot::capture("editor".into(),0,r,r,false).unwrap();
+    pc.spaces.put("Design".into(), 1, vec![slot]);
+    let data = encode_parts(&pc, "", Parts(1 << 14)).unwrap();
+    let mut laptop = Config::default();
+    laptop.general.name = "local".into();
+    let result = decode(&data, &laptop, "").unwrap();
+    assert_eq!(result.spaces, pc.spaces);
+    assert_eq!(result.general.name, "local");
+    pc.spaces.layouts[0].slots[0].app = r"C:\private\test.exe".into();
+    assert!(decode(&encode(&pc, "").unwrap(), &laptop, "").is_err());
+}
+
+#[test]
 fn corrupt_unknown_and_unsafe_files_are_refused() {
     let cfg = Config::default();
     let mut data = encode(&cfg, "").unwrap();

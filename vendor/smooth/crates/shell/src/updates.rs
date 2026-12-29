@@ -84,9 +84,9 @@ pub fn installed() -> Release {
     Release {
         version,
         notes: vec![
-            Note::Item(tr("Scroll over an app icon to adjust its volume.").into()),
-            Note::Item(tr("Switch island cards with the wheel and pin a task or reminder.").into()),
-            Note::Item(tr("Right-click an app to move its window or adjust auto-hide.").into()),
+            Note::Item(tr("Save window positions for each display setup.").into()),
+            Note::Item(tr("Apply a workspace from the bar menu.").into()),
+            Note::Item(tr("Choose whether to launch missing apps or place new windows.").into()),
             Note::Item(tr("Reopen these notes any time in Settings → About.").into()),
         ],
         page: format!("https://github.com/{REPO}/releases/tag/v{version}"),
@@ -98,7 +98,7 @@ pub fn notice(seconds: u32) -> Toast {
     let note = smooth_platform::notify::Note {
         id: 0, app: smooth_core::APP.into(), aumid: String::new(),
         title: tr("Vela Shell {} installed").replace("{}", &Version::own().to_string()),
-        body: tr("Island, app volume and dock").into(),
+        body: tr("Workspaces and window placement").into(),
         at: util::now(), face: None, link: None,
     };
     Toast { note, until: Instant::now() + Duration::from_secs(seconds as u64), to: To::Update }

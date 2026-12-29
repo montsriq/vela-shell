@@ -119,10 +119,30 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
         Menu::File(path) => {
             vec![i(g::WINDOW, tr("Open"), Act::Url(path.clone())), i(g::FOLDER, tr("Show in folder"), Act::Reveal(path.clone())), i(g::COPY, tr("Copy the path"), Act::Copy(path.clone()))]
         }
+        Menu::Space(name,n) => {
+            let mut v = vec![];
+            if *n == st.space_displays.len() {
+                v.push(i(g::RESTART,tr("Replace with current layout"),Act::SaveSpace(Some(name.clone()))));
+            }
+            v.push(bad(g::DELETE,tr("Delete"),Act::Open(What::Menu(Menu::DeleteSpace(name.clone(),*n)))));
+            v
+        }
+        Menu::DeleteSpace(name,n) => {
+            let (name,n) = (name.clone(), *n);
+            let remove = Act::Set(std::rc::Rc::new(move |c| c.spaces.layouts.retain(|p| p.name != name || p.screens != n)));
+            vec![i(QUESTION,tr("Delete this layout?"),Act::None),None,bad(g::DELETE,tr("Delete"),remove),i(g::CLOSE,tr("Cancel"),Act::None)]
+        }
         Menu::Bar => {
             let mut v = vec![];
             if st.update.newer().is_some() {
                 v = vec![i(g::DOWNLOAD, tr("Update Smooth"), Act::Open(What::Update)), None];
+            }
+            if !st.cfg.spaces.disabled {
+                for p in st.cfg.spaces.layouts.iter().filter(|p| p.screens == st.space_displays.len()).take(5) {
+                    v.push(i(g::WINDOW,&p.name,Act::ApplySpace(p.name.clone())));
+                }
+                v.push(i(g::SCREEN,tr("Workspaces"),Act::Open(What::Settings(Page::Spaces))));
+                v.push(None);
             }
             v.extend([
                 i(g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::General))),

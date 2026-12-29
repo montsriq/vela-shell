@@ -10,6 +10,7 @@ use smooth_core::{rect, Rect};
 use std::rc::Rc;
 mod background;
 mod alerts;
+mod spaces;
 
 pub const W: f32 = 880.0;
 pub const H: f32 = 620.0;
@@ -23,6 +24,7 @@ fn page(p: Page) -> (char, &'static str) {
         Page::Look => (g::BRUSH, tr("Appearance")),
         Page::Wallpaper => (g::PICTURE, tr("Wallpaper")),
         Page::Bar => (g::APPS, tr("Bar")),
+        Page::Spaces => (g::SCREEN, tr("Workspaces")),
         Page::Home => (g::HOME, tr("Home panel")),
         Page::Search => (g::SEARCH, tr("Start and search")),
         Page::Tools => (g::APPS, tr("WinRust tools")),
@@ -266,6 +268,7 @@ fn rows(l: &mut List, p: Page) {
                 l.note(tr("Animation effects are switched off in Windows, so everything appears at once here too."));
             }
         }
+        Page::Spaces => spaces::draw(l),
         Page::Bar => {
             l.section("Dynamic Island");
             l.pick(

@@ -11,10 +11,10 @@ impl Default for Parts {
 }
 
 impl Parts {
-    pub const LABELS: [&'static str; 14] = [
+    pub const LABELS: [&'static str; 15] = [
         "General", "Appearance", "Bar", "Dynamic Island", "Pinned apps", "Home panel",
         "Weather", "Notifications", "Start and search", "Shortcuts", "WinRust tools",
-        "Games", "Clipboard and GitHub", "AI limits",
+        "Games", "Clipboard and GitHub", "AI limits", "Workspaces",
     ];
     pub const BAR: u16 = 1 << 2;
     pub const ISLAND: u16 = 1 << 3;
@@ -42,6 +42,7 @@ impl Parts {
             "games" => 1 << 11,
             "feeds" => 1 << 12,
             "ai" => 1 << 13,
+            "spaces" => 1 << 14,
             _ => return false,
         };
         self.0 & group != 0

@@ -44,6 +44,7 @@ pub enum Tick {
     /// Something the pill shows has run out.
     Pill,
     Windows,
+    Space,
     /// Is anything covering a screen?
     Look,
     Cover,
@@ -160,6 +161,7 @@ pub struct App {
     max_visit: Option<u32>,
     pub unsaved: Unsaved,
     lister: wins::Lister,
+    pub session: crate::spaces::Session,
     walls: HashMap<isize, Rc<Bitmap>>,
     // The pointer and the keyboard.
     pub hover: Option<(isize, Slot, Option<Place>)>,
@@ -280,6 +282,7 @@ impl App {
             max_visit: None,
             unsaved: Unsaved::default(),
             lister: wins::Lister::default(),
+            session: Default::default(),
             walls: HashMap::new(),
             hover: None,
             pointer: None,
@@ -629,7 +632,7 @@ impl App {
             Tick::Paste => self.go_on_pasting(),
             Tick::Land => self.land(),
             Tick::Level => self.level(),
-            Tick::Windows => {
+            Tick::Windows | Tick::Space => {
                 self.windows();
                 self.look_around();
             }
@@ -1245,6 +1248,12 @@ impl App {
         let mut screens = Vec::with_capacity(monitors.len());
         let top = crate::overlay::top_monitor(&self.st.cfg.general.top_monitor, &monitors);
         self.st.mirrored = power::mirrored();
+        // Раскладка включает и экраны без панели задач.
+        let mut all = util::monitors();
+        all.sort_by_key(|m| (m.x, m.y));
+        let ids = all.iter().map(|m| m.id).collect::<Vec<_>>();
+        if self.st.space_displays != ids { self.session.active.clear(); }
+        self.st.space_displays = ids;
         self.st.displays = monitors.clone();
         self.st.displays.sort_by_key(|m| (m.x, m.y));
         for m in monitors {
@@ -1424,6 +1433,7 @@ impl App {
         }
         st.attention.retain(|h| owner.contains_key(h));
         (st.wins, st.owner, st.tasks) = (list, owner, tasks);
+        self.arrange_space(false);
         self.activated();
         if let Some(p) = &self.passing {
             if let Some(h) = self.st.wins.iter().find(|w| !w.minimized && !p.known.contains(&w.hwnd)).map(|w| w.hwnd) {
@@ -2052,6 +2062,7 @@ impl App {
         if (was.bar.show_vpn, was.bar.show_proxy) != (now.bar.show_vpn, now.bar.show_proxy) {
             let _ = self.to.net.send(net::Cmd::Indicators(now.bar.show_vpn, now.bar.show_proxy));
         }
+        if was.spaces != now.spaces { self.session.active.clear(); }
         if was.alerts != now.alerts {
             if !now.alerts.pause_apps { self.st.paused_apps.clear(); }
             if !now.alerts.codes || self.st.quiet() || was.alerts.private != now.alerts.private || was.alerts.muted != now.alerts.muted {

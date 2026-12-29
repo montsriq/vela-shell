@@ -22,6 +22,7 @@ use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 pub mod max_popup;
+pub mod spaces;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Win {

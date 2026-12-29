@@ -69,6 +69,8 @@ pub enum Menu {
     App(String),
     PinGroup(u8),
     DockOptions(String),
+    Space(String, usize),
+    DeleteSpace(String, usize),
     StartApp(String),
     /// Asks first: many uninstallers do not.
     Uninstall(String),
@@ -85,6 +87,7 @@ pub enum Page {
     General,
     Look,
     Wallpaper,
+    Spaces,
     Bar,
     Home,
     Search,
@@ -98,7 +101,7 @@ pub enum Page {
     About,
 }
 impl Page {
-    pub const ALL: [Page; 13] = [Page::General, Page::Look, Page::Wallpaper, Page::Bar, Page::Home, Page::Search, Page::Tools, Page::Alerts, Page::Keys, Page::Feeds, Page::Privacy, Page::Transfer, Page::About];
+    pub const ALL: [Page; 14] = [Page::General, Page::Look, Page::Wallpaper, Page::Bar, Page::Spaces, Page::Home, Page::Search, Page::Tools, Page::Alerts, Page::Keys, Page::Feeds, Page::Privacy, Page::Transfer, Page::About];
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -116,6 +119,7 @@ pub enum Field {
     Agenda,
     Timer,
     WifiPassword,
+    Space,
     Town,
     Github,
     Calendar,
@@ -166,6 +170,8 @@ pub enum Act {
     Tool(crate::tools::Tool),
     Admin(String),
     NextDisplay(String),
+    SaveSpace(Option<String>),
+    ApplySpace(String),
     ShowDesktop,
     NewWindow(String),
     Pin(String),
@@ -413,6 +419,7 @@ pub struct State {
     next_local: u32,
     pub badges: HashMap<String, Vec<u32>>,
     pub displays: Vec<os::util::Monitor>,
+    pub space_displays: Vec<isize>,
     pub notes_denied: bool,
     pub notice_display: Option<isize>,
     pub toast: Option<Toast>,
@@ -522,6 +529,7 @@ impl State {
             next_local: u32::MAX,
             badges: HashMap::new(),
             displays: vec![],
+            space_displays: vec![],
             notes_denied: false,
             notice_display: None,
             toast: None,

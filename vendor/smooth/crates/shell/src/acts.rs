@@ -88,6 +88,8 @@ impl App {
                 });
             }
             Act::Admin(id) => self.launch(id, true),
+            Act::SaveSpace(name) => self.save_space(name),
+            Act::ApplySpace(name) => self.apply_space(name),
             Act::NextDisplay(id) => {
                 if let Some((h, to)) = self.st.transfer_window(&id, at.monitor) { self.place_window(h, to); }
             }
@@ -644,6 +646,7 @@ impl App {
                     });
                 }
             }
+            Field::Space => self.save_space(None),
             Field::Name | Field::MusicAllow | Field::MusicBlock | Field::Font | Field::Github => self.set_field(None),
         }
     }

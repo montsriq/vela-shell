@@ -221,6 +221,23 @@ pub(crate) fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 _ => What::Clips,
             }
         }
+        "spaces" | "spaces-empty" | "spaces-menu" | "spaces-off" => {
+            st.space_displays = os::util::monitors().iter().map(|m| m.id).collect();
+            st.cfg.spaces.disabled = name == "spaces-off";
+            if name != "spaces-empty" {
+                let n = st.space_displays.len().max(1);
+                let r = smooth_core::rect(0.,0.,1600.,900.);
+                for (title,a,b) in [("Проектирование","Arke","БАЗИС"),("Отдых","Кино","Telegram")] {
+                    let mut slots = vec![];
+                    for (i,id) in [a,b].into_iter().enumerate() {
+                        let q = if i == 0 { r } else { smooth_core::rect(130.,90.,1150.,720.) };
+                        slots.push(smooth_core::spaces::Slot::capture(id.into(),i.min(n-1),r,q,i==0).unwrap());
+                    }
+                    st.cfg.spaces.put(title.into(),n,slots);
+                }
+            }
+            if name == "spaces-menu" { What::Menu(Menu::Bar) } else { What::Settings(Page::Spaces) }
+        }
         "wallpaper-settings" => {
             st.background.load();
             st.wallpapers = os::wallpaper::choices(12);

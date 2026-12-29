@@ -121,6 +121,8 @@ impl Island {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
+    #[serde(skip_serializing_if = "crate::spaces::Spaces::empty")]
+    pub spaces: crate::spaces::Spaces,
     pub general: General,
     pub look: Look,
     pub bar: Bar,
@@ -521,6 +523,7 @@ impl Config {
             toml::Value::Table(good).try_into().unwrap_or_default()
         }
         let mut c = Config {
+            spaces: section(&t, "spaces"),
             general: section(&t, "general"),
             look: section(&t, "look"),
             bar: section(&t, "bar"),
@@ -537,6 +540,7 @@ impl Config {
         c
     }
     pub fn repair(&mut self) {
+        self.spaces.repair();
         let mut seen = std::collections::HashSet::new();
         self.bar.order.retain(|i| *i != Island::Ai && seen.insert(*i));
         for (must, at) in [(Island::Pill, self.bar.order.len() / 2), (Island::Status, 0), (Island::Apps, usize::MAX)] {
