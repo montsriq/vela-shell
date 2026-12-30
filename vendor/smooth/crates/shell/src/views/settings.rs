@@ -308,6 +308,7 @@ fn rows(l: &mut List, p: Page) {
                     tr("Right") => "right".to_owned(), tr("Cursor") => "cursor".to_owned(), tr("Off") => "off".to_owned()),
             );
             let g = &cfg.general;
+            l.toggle("DOT", tr("Chat with your dot"), g.top_dot, |c| c.general.top_dot ^= true);
             l.toggle(tr("Thin line"), tr("Hover to open the island"), g.top_line, |c| c.general.top_line ^= true);
             l.toggle(tr("Automatic width"), tr("Fit the compact island to its contents"), g.top_auto_width, |c| c.general.top_auto_width ^= true);
             let follows = g.top_monitor == "cursor";

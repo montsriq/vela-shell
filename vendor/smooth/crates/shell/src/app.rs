@@ -791,6 +791,7 @@ impl App {
                 self.after(Tick::Display, 400);
             }
             Ev::Display => {
+                crate::dot::close();
                 self.st.mirrored = power::mirrored();
                 self.after(Tick::Look, 0);
                 self.after(Tick::Display, 400);
@@ -1503,6 +1504,9 @@ impl App {
             }
             let full = [Some(front), top].into_iter().flatten().any(|h| wins::fullscreen(h) == Some(s.m.id));
             top_changed |= s.keep_off(&self.st, full, maximized);
+            if s.top_here && (!s.shows_top() || !self.st.cfg.general.top_dot) {
+                crate::dot::close();
+            }
             if full {
                 covered.push(s.m.id);
             }
@@ -2210,6 +2214,7 @@ impl App {
         self.quit = true;
     }
     fn leave(&mut self) {
+        crate::dot::close();
         wins::max_popup::ENABLED.store(false, Relaxed);
         self.keep_timer();
         self.screen_time();

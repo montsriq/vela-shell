@@ -13,6 +13,7 @@ use smooth_core::i18n::{capital, tr};
 use smooth_core::Rect;
 use std::rc::Rc;
 
+pub const DOT_WIDTH: f32 = 566.0;
 const ROW: f32 = 58.0;
 const CODEX_GAP: f32 = 8.0;
 const CARDS: [(Card, &str); 4] = [
@@ -62,7 +63,7 @@ pub fn size(st: &State, sh: &Shared, card: Option<Card>) -> (f32, f32) {
     if card.is_some() {
         let shelf = matches!(extra(st), Extra::Shelf | Extra::Drop);
         let link = card == Some(Card::Codex) && st.codex.as_ref().is_some_and(|s| s.thread.is_some());
-        return (506.0, 204.0 + strip::height(st) + if shelf { 50.0 } else { 0.0 } + if link { 46.0 } else { 0.0 });
+        return (if st.cfg.general.top_dot { DOT_WIDTH } else { 506.0 }, 204.0 + strip::height(st) + if shelf { 50.0 } else { 0.0 } + if link { 46.0 } else { 0.0 });
     }
     if st.cfg.general.top_line { return (112.0, 10.0); }
     (compact_width(st, |s, size, weight| sh.measure(s, size, weight, None).0.ceil()), 38.0)
@@ -107,6 +108,10 @@ pub fn draw(ui: &mut Ui, card: Option<Card>) {
     let mut foot = a.cut_bottom(42.0);
     let pin = foot.cut_right(42.0);
     foot.cut_right(8.0);
+    if ui.st.cfg.general.top_dot {
+        ui.button(foot.cut_left(52.0), None, "DOT", Kind::Normal, Act::Dot).tip = Some(tr("Chat with your dot").into());
+        foot.cut_left(8.0);
+    }
     ui.segments(foot, &items);
     let pinned = ui.st.cfg.general.top_pin == Some(active);
     let label = if pinned { tr("Unpin") } else { tr("Keep") };

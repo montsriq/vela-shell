@@ -175,6 +175,7 @@ pub struct General {
     pub alt_tab: bool,
     pub carousel: bool,
     pub top_line: bool,
+    pub top_dot: bool,
     pub media_keys: bool,
     /// Win+V opens our list of copied things.
     pub clips_key: bool,
@@ -394,6 +395,7 @@ impl Default for General {
             alt_tab: true,
             carousel: false,
             top_line: false,
+            top_dot: true,
             media_keys: true,
             clips_key: true,
             clock: Clock::Auto,
@@ -627,8 +629,10 @@ mod tests {
         let mut cfg = Config::parse("");
         assert!(!cfg.general.carousel && !cfg.general.top_line);
         assert_eq!(cfg.general.top_monitor, "left");
+        assert!(cfg.general.top_dot);
         cfg.general.carousel = true;
         cfg.general.top_line = true;
+        cfg.general.top_dot = false;
         cfg.general.top_monitor = "cursor".into();
         let file = std::env::temp_dir().join(format!("vela-switcher-{}.toml", std::process::id()));
         cfg.save(&file).unwrap();

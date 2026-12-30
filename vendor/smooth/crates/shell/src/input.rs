@@ -256,7 +256,7 @@ impl App {
     pub(crate) fn follow_top(&mut self) {
         if self.st.cfg.general.top_monitor != "cursor" || self.screens.len() < 2 { return; }
         self.after(Tick::FollowTop, 120);
-        let blocked = self.st.top_card.is_some() || self.shown.cargo.is_some() || self.taking.is_some()
+        let blocked = crate::dot::active() || self.st.top_card.is_some() || self.shown.cargo.is_some() || self.taking.is_some()
             || self.waiting(Tick::TopOpen) || !self.st.banners.is_empty()
             || [VK_LBUTTON, VK_RBUTTON, VK_MBUTTON].into_iter().any(util::pressed);
         let id = self.here();
@@ -293,7 +293,7 @@ impl App {
             self.cancel(Tick::TopClose);
             self.cancel(Tick::TopOpen);
             // Не подменяем кнопку плеера раскрытой карточкой под курсором.
-            if self.st.top_card.is_none() && place.and_then(|p| self.screens[n].spot(Slot::Top, p)).is_some_and(|(s, _)| matches!(s.act, Act::Card(c) if c == crate::views::island::preferred(&self.st))) {
+            if !crate::dot::active() && self.st.top_card.is_none() && place.and_then(|p| self.screens[n].spot(Slot::Top, p)).is_some_and(|(s, _)| matches!(s.act, Act::Card(c) if c == crate::views::island::preferred(&self.st))) {
                 self.after(Tick::TopOpen, 160);
             }
         } else if matches!(was, Some((_, Slot::Top, _))) {

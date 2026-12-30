@@ -193,6 +193,14 @@ impl App {
             }
 
             Act::Card(card) => self.select_card(card),
+            Act::Dot => {
+                if let Some(s) = self.screens.iter().find(|s| s.top_here) {
+                    if let Some(top) = s.surface(Slot::Top) {
+                        crate::dot::open(&s.m, s.scale, top.rect.y);
+                    }
+                    self.collapse_top();
+                }
+            }
             Act::Shelf => self.select_card(self.st.top_card.unwrap_or_else(|| crate::views::island::preferred(&self.st))),
             Act::ClearShelf => {
                 self.st.shelf.finish(true);

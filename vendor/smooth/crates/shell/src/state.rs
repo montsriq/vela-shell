@@ -192,6 +192,7 @@ pub enum Act {
     TimerPause,
     TimerStop,
     Card(Card),
+    Dot,
     Shelf,
     ClearShelf,
     Tab(Tab),

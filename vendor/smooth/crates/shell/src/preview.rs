@@ -132,6 +132,8 @@ pub fn run(bench: bool, light: bool, live: bool) -> Result<()> {
             st.wins = smooth_platform::wins::Lister::default().list();
             st.switch = st.wins.iter().map(|w| w.hwnd).collect();
         }
+        let dot = !bench && std::env::args().skip(1).eq(["--preview", "dot"]);
+        if dot { st.top_card = Some(Card::Time); }
         if live { st.codex = None; }
         let mut motion = crate::app::App::appearance(&mut st);
         let mut shown = Shown::default();
@@ -244,7 +246,7 @@ pub fn run(bench: bool, light: bool, live: bool) -> Result<()> {
                                 hover = hit;
                             }
                             if let Some((Slot::Top, Some(p))) = hit {
-                                if st.top_card.is_none() {
+                                if !crate::dot::active() && st.top_card.is_none() {
                                     if let Some((spot, _)) = view.spot(Slot::Top, p).filter(|(s, _)| matches!(s.act, Act::Card(c) if c == views::island::preferred(&st))) {
                                         act = spot.act.clone();
                                     }
@@ -285,6 +287,13 @@ pub fn run(bench: bool, light: bool, live: bool) -> Result<()> {
                 }
             }
             let t = Instant::now();
+            if dot && matches!(act, Act::Dot) {
+                let mut pt = POINT::default();
+                if windows::Win32::Graphics::Gdi::ClientToScreen(h, &mut pt).as_bool() {
+                    crate::dot::open(&Monitor { x: pt.x, y: pt.y, ..monitor.clone() }, scale, crate::layout::MARGIN);
+                    act = Act::Close;
+                }
+            }
             let setting = matches!(act, Act::Set(_));
             dirty |= action(&mut st, &mut shown, act);
             if setting {
