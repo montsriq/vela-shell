@@ -85,7 +85,7 @@ fn compact_width(st: &State, measure: impl Fn(&str, f32, u16) -> f32) -> f32 {
         Card::Media => st.track.as_ref().map_or(232.0, |t| {
             if auto { 162.0 + measure(&t.title, 13.0, 600).clamp(54.0, 268.0) } else { 318.0 }
         }),
-        Card::Time if auto && st.timer.is_none() => 80.0 + measure(&st.clock(minutes(st.now)), 13.0, 600),
+        Card::Time if auto && st.timer.is_none() => 2.0 * (12.0 + 18.0 + 8.0) + measure(&st.clock(minutes(st.now)), 13.0, 600),
         Card::Notifications if auto => 90.0 + measure(tr("Notifications"), 13.0, 600),
         Card::Time if st.timer.is_none() => 144.0,
         Card::Time => 172.0,
@@ -199,10 +199,12 @@ fn compact(ui: &mut Ui) {
         ui.right(&countdown(t.left().as_secs_f32().ceil() as i64), a, 12.5, 600, c.dim);
     } else {
         ui.p.icon(g::CLOCK, icon, 15.0, c.accent);
-        ui.text(&st.clock(minutes(st.now)), a.cut_left(60.0), 13.0, 600, c.text);
-        ui.p.icon(g::BELL, a, 14.0, c.dim);
+        let bell = a.cut_right(icon.w);
+        a.cut_right(8.0);
+        ui.center(&st.clock(minutes(st.now)), a, 13.0, 600, c.text);
+        ui.p.icon(g::BELL, bell, 14.0, c.dim);
         if !st.notes_denied && st.unread() > 0 {
-            ui.p.circle(a.cx() + 6.0, a.cy() - 6.0, 3.0, c.accent);
+            ui.p.circle(bell.cx() + 6.0, bell.cy() - 6.0, 3.0, c.accent);
         }
     }
 }
@@ -350,6 +352,16 @@ mod tests {
     fn state() -> State {
         let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, polish: false, accent: None };
         State::new(Default::default(), look)
+    }
+
+    #[test]
+    fn compact_clock_reserves_equal_icon_slots_and_gaps() {
+        let mut st = state();
+        for digits in [32.0, 62.0] {
+            assert_eq!(compact_width(&st, |_, _, _| digits), 2.0 * (12.0 + 18.0 + 8.0) + digits);
+        }
+        st.cfg.general.top_auto_width = false;
+        assert_eq!(compact_width(&st, |_, _, _| 32.0), 144.0);
     }
 
     #[test]
