@@ -28,7 +28,8 @@ pub fn main_active() -> bool {
 }
 
 fn matches_popup(path: &str, expected: &str, name: &str, size: (i32, i32), style: u32) -> bool {
-    path.eq_ignore_ascii_case(expected) && tool(name) && (298..=302).contains(&size.0) && (64..=68).contains(&size.1)
+    // Одна–четыре строки сообщения занимают 66–126 DIP с допуском на округление DPI.
+    path.eq_ignore_ascii_case(expected) && tool(name) && (298..=302).contains(&size.0) && (64..=128).contains(&size.1)
         && WINDOW_EX_STYLE(style).contains(WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW)
 }
 
@@ -169,7 +170,7 @@ fn process(h: HWND, bars: &[(isize, Rect)], post: Post<Message>) {
     if !process_path(pid).is_some_and(|path| path.eq_ignore_ascii_case(&exe)) { return; }
     let start = Instant::now();
     // Qt иногда сообщает о показе до выставления окончательных размеров.
-    let size = loop {
+    let mut size = loop {
         if !ENABLED.load(Relaxed) || start.elapsed() > Duration::from_millis(250) { return; }
         if let Some(size) = candidate(h) {
             if size.0 != pid { return; }
@@ -179,7 +180,13 @@ fn process(h: HWND, bars: &[(isize, Rect)], post: Post<Message>) {
     };
     clear_bar(h, bars);
     let Ok(ui) = (unsafe { CoCreateInstance::<_, IUIAutomation>(&CUIAutomation, None, CLSCTX_INPROC_SERVER) }) else { return };
-    while start.elapsed() < Duration::from_millis(650) && ENABLED.load(Relaxed) && candidate(h) == Some(size) {
+    while start.elapsed() < Duration::from_millis(650) && ENABLED.load(Relaxed) {
+        let Some(current) = candidate(h) else { return };
+        if current.0 != pid { return; }
+        if current != size {
+            size = current;
+            clear_bar(h, bars);
+        }
         if let Some((button, message)) = read(&ui, h, size) {
             if start.elapsed() > Duration::from_millis(1000) || !ENABLED.load(Relaxed) { return; }
             // Только штатный крестик уведомления, без закрытия приложения и повторного звука.
@@ -206,21 +213,26 @@ mod tests {
     #[ignore = "Требуется пакет русского OCR Windows"]
     fn local_ocr() {
         use windows::Win32::System::Com::{CoInitializeEx, COINIT_MULTITHREADED};
-        let p = unsafe {
-            CoInitializeEx(None, COINIT_MULTITHREADED).ok().unwrap();
-            let dc = CreateCompatibleDC(None);
-            let bmp = CreateBitmap(300, 66, 1, 32, None);
-            let old = SelectObject(dc, bmp.into());
-            PatBlt(dc, 0, 0, 300, 66, WHITENESS).unwrap();
-            assert!(TextOutW(dc, 56, 10, &"Алексей".encode_utf16().collect::<Vec<_>>()).as_bool());
-            assert!(TextOutW(dc, 56, 34, &"Проверка уведомлений".encode_utf16().collect::<Vec<_>>()).as_bool());
-            SelectObject(dc, old);
-            let p = from_hbitmap(bmp).unwrap();
-            let _ = DeleteObject(bmp.into());
-            let _ = DeleteDC(dc);
-            p
-        };
-        assert_eq!(recognize(&p).unwrap(), ["Алексей", "Проверка уведомлений"]);
+        unsafe { CoInitializeEx(None, COINIT_MULTITHREADED).ok().unwrap(); }
+        let lines = ["Алексей", "Проверка уведомлений", "Вторая строка", "Третья строка", "Конец сообщения"];
+        for (height, count) in [(66, 2), (126, 5)] {
+            let p = unsafe {
+                let dc = CreateCompatibleDC(None);
+                let bmp = CreateBitmap(300, height, 1, 32, None);
+                let old = SelectObject(dc, bmp.into());
+                PatBlt(dc, 0, 0, 300, height, WHITENESS).unwrap();
+                for (i, text) in lines[..count].iter().enumerate() {
+                    let y = if i == 0 { 10 } else { 14 + i as i32 * 20 };
+                    assert!(TextOutW(dc, 56, y, &text.encode_utf16().collect::<Vec<_>>()).as_bool());
+                }
+                SelectObject(dc, old);
+                let p = from_hbitmap(bmp).unwrap();
+                let _ = DeleteObject(bmp.into());
+                let _ = DeleteDC(dc);
+                p
+            };
+            assert_eq!(recognize(&p).unwrap(), lines[..count]);
+        }
     }
 
     #[test]
@@ -280,17 +292,19 @@ mod tests {
         assert!(!screens.is_empty());
         for m in screens {
             let x = m.x + m.w - 312;
-            let y = m.y + m.h - 78;
-            unsafe {
-                let h = CreateWindowExW(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, w!("Static"), None,
-                    WS_POPUP, x, y, 300, 66, None, None, None, None).unwrap();
-                let bar = rect((x - 200) as f32, (y + 19) as f32, 344.0, 48.0);
-                clear_bar(h, &[(m.id, bar)]);
-                let mut r = RECT::default();
-                let result = GetWindowRect(h, &mut r);
-                DestroyWindow(h).unwrap();
-                result.unwrap();
-                assert_eq!((r.left, r.top, r.right - r.left, r.bottom - r.top), (x, y - 47, 300, 66));
+            for height in [66, 86, 106, 126] {
+                let y = m.y + m.h - 12 - height;
+                unsafe {
+                    let h = CreateWindowExW(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, w!("Static"), None,
+                        WS_POPUP, x, y, 300, height, None, None, None, None).unwrap();
+                    let bar = rect((x - 200) as f32, (m.y + m.h - 59) as f32, 344.0, 48.0);
+                    clear_bar(h, &[(m.id, bar)]);
+                    let mut r = RECT::default();
+                    let result = GetWindowRect(h, &mut r);
+                    DestroyWindow(h).unwrap();
+                    result.unwrap();
+                    assert_eq!((r.left, r.top, r.right - r.left, r.bottom - r.top), (x, y - 47, 300, height));
+                }
             }
             eprintln!("MAX layout OK: {}x{} at {}", m.w, m.h, m.scale);
         }
@@ -301,7 +315,11 @@ mod tests {
         let exe = r"C:\Program Files\MAX\max.exe";
         let class = "Qt6121QWindowToolSaveBits";
         let ok = |path, name, size, style| matches_popup(path, exe, name, size, style);
-        assert!(ok(exe, class, (300, 66), 0x80088));
+        for height in [66, 86, 106, 126] {
+            assert!(ok(exe, class, (300, height), 0x80088), "height={height}");
+        }
+        assert!(!ok(exe, class, (300, 40), 0x80088));
+        assert!(!ok(exe, class, (350, 126), 0x80088));
         assert!(!ok(r"C:\Other\max.exe", class, (300, 66), 0x80088));
         assert!(!ok(exe, "Qt6121QWindowIcon", (300, 66), 0x80088));
         assert!(!ok(exe, class, (300, 66), 0x80080));

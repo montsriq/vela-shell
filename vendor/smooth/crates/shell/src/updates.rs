@@ -84,9 +84,9 @@ pub fn installed() -> Release {
     Release {
         version,
         notes: vec![
-            Note::Item(tr("DOT opens inside the island.").into()),
-            Note::Item(tr("MAX banners move clear of the bottom bar.").into()),
-            Note::Item(tr("Separate MAX windows are handled independently.").into()),
+            Note::Item(tr("Vela recognises up to four lines in MAX banners.").into()),
+            Note::Item(tr("Tall banners appear above the bottom bar.").into()),
+            Note::Item(tr("Vela adapts when a banner changes height.").into()),
             Note::Item(tr("Reopen these notes any time in Settings → About.").into()),
         ],
         page: format!("https://github.com/{REPO}/releases/tag/v{version}"),
@@ -98,7 +98,7 @@ pub fn notice(seconds: u32) -> Toast {
     let note = smooth_platform::notify::Note {
         id: 0, app: smooth_core::APP.into(), aumid: String::new(),
         title: tr("Vela Shell {} installed").replace("{}", &Version::own().to_string()),
-        body: tr("DOT and MAX notifications").into(),
+        body: tr("Multiline MAX messages").into(),
         at: util::now(), face: None, link: None,
     };
     Toast { note, until: Instant::now() + Duration::from_secs(seconds as u64), to: To::Update }
