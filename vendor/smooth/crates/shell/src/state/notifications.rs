@@ -35,7 +35,7 @@ impl State {
     }
 
     // У собственных подсказок Vela и сообщений из трея нет записи в центре Windows.
-    pub(super) fn reconcile_previews(&mut self) {
+    pub(crate) fn reconcile_previews(&mut self) {
         let current = |id, source: &str| id == 0 || self.notes.iter().any(|n| n.id == id && n.aumid == source);
         let live = |t: &Toast| current(t.note.id, &t.note.aumid);
         self.banners.retain(|t| live(t));

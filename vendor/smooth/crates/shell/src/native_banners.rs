@@ -7,7 +7,24 @@ const ROOT: &str = r"Software\Microsoft\Windows\CurrentVersion\Notifications\Set
 const VALUE: &str = "ShowBanner";
 type Journal = BTreeMap<String, Option<u32>>;
 
+// У ChatGPT и вспомогательных процессов Codex один пакет, но разные идентификаторы.
+pub const CHATGPT: &str = "OpenAI.Codex_2p2nqsd0c76g0!App";
+
+pub fn has_chatgpt(ids: &[String]) -> bool {
+    ids.iter().any(|id| id == CHATGPT)
+}
+
+pub fn toggle_chatgpt(ids: &mut Vec<String>) {
+    if has_chatgpt(ids) { ids.retain(|id| id != CHATGPT); } else { ids.push(CHATGPT.into()); }
+}
+
+pub fn visible(app: &str, id: &str, managed: &[String]) -> bool {
+    if id == CHATGPT { return has_chatgpt(managed); }
+    ![app, id].iter().any(|s| s.to_ascii_lowercase().contains("codex"))
+}
+
 fn ordinary(id: &str) -> bool {
+    if id == CHATGPT { return true; }
     let id = id.to_ascii_lowercase();
     !id.is_empty() && id.len() <= 255 && !id.contains(['\\', '/', '\0']) && !id.starts_with(['{', '.'])
         && !["windows", "microsoft.windows", "microsoftwindows.", "ms-settings"].iter().any(|s| id.starts_with(s))
@@ -75,10 +92,27 @@ mod tests {
             "Microsoft.SecHealthUI_xyz!App", "Kaspersky", "Cisco.AnyConnect", "org.openvpn.client", "App\\Other", "App\0tail", "OpenAI.Codex"] {
             assert!(!ordinary(id), "{id}");
         }
+        assert!(ordinary("OpenAI.Codex_2p2nqsd0c76g0!App"));
+        assert!(!ordinary("OpenAI.Codex_2p2nqsd0c76g0!CodexCoreCommandRunner"));
+        assert!(!ordinary("OpenAI.Codex_2p2nqsd0c76g0!App.other"));
         assert!(ordinary("Telegram.TelegramDesktop"));
         assert!(ordinary("Microsoft.VisualStudioCode"));
         assert!(ordinary("Docker.DockerForWindows.Settings"));
         assert!(!ordinary("MicrosoftWindows.CrossDevice!SettingsUXHostApp"));
+    }
+
+    #[test]
+    fn chatgpt_requires_managed_banners_and_never_admits_other_codex_sources() {
+        let mut ids = vec!["Chrome".to_owned()];
+        assert!(!visible("ChatGPT", CHATGPT, &ids));
+        toggle_chatgpt(&mut ids);
+        assert!(visible("ChatGPT", CHATGPT, &ids));
+        assert!(!visible("ChatGPT", "OpenAI.Codex", &ids));
+        assert!(!visible("Codex", "other", &ids));
+        toggle_chatgpt(&mut ids);
+        assert_eq!(ids, ["Chrome"]);
+        assert!(visible("Chrome", "Chrome", &ids));
+        assert!(!visible("ChatGPT", CHATGPT, &ids));
     }
 
     #[test]

@@ -84,9 +84,9 @@ pub fn installed() -> Release {
     Release {
         version,
         notes: vec![
-            Note::Item(tr("Vela recognises up to four lines in MAX banners.").into()),
-            Note::Item(tr("Tall banners appear above the bottom bar.").into()),
-            Note::Item(tr("Vela adapts when a banner changes height.").into()),
+            Note::Item(tr("Enable ChatGPT in Notifications.").into()),
+            Note::Item(tr("Vela can show the title and message.").into()),
+            Note::Item(tr("Turn it off for Windows quick reply.").into()),
             Note::Item(tr("Reopen these notes any time in Settings → About.").into()),
         ],
         page: format!("https://github.com/{REPO}/releases/tag/v{version}"),
@@ -98,7 +98,7 @@ pub fn notice(seconds: u32) -> Toast {
     let note = smooth_platform::notify::Note {
         id: 0, app: smooth_core::APP.into(), aumid: String::new(),
         title: tr("Vela Shell {} installed").replace("{}", &Version::own().to_string()),
-        body: tr("Multiline MAX messages").into(),
+        body: tr("ChatGPT notifications in Vela").into(),
         at: util::now(), face: None, link: None,
     };
     Toast { note, until: Instant::now() + Duration::from_secs(seconds as u64), to: To::Update }

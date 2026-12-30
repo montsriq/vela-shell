@@ -452,6 +452,11 @@ fn rows(l: &mut List, p: Page) {
             if matches!(mode, Destination::Corner | Destination::Pill) { banner_position(l); }
             if mode != Destination::Windows {
                 l.button(tr("Test notification"), tr("App icon, sender and short message"), tr("Show"), Act::TestBanner);
+                if !cfg.alerts.banner_apps.is_empty() {
+                    l.toggle(tr("ChatGPT notifications"), tr("Show the title and message without Windows quick reply"),
+                        crate::native_banners::has_chatgpt(&cfg.alerts.banner_apps),
+                        |c| crate::native_banners::toggle_chatgpt(&mut c.alerts.banner_apps));
+                }
                 l.toggle(tr("MAX banners"), tr("Read banners locally and keep the MAX sound"), cfg.alerts.max_popup, |c| c.alerts.max_popup ^= true);
             }
             l.toggle(tr("App icon badges"), tr("Count notifications in the notification center"), cfg.alerts.badges, |c| c.alerts.badges ^= true);

@@ -1868,6 +1868,10 @@ impl App {
         let alerts = &self.st.cfg.alerts;
         let on = !self.st.notes_denied && alerts.destination() != Destination::Windows;
         self.managed_banners = crate::native_banners::sync(if on { &alerts.banner_apps } else { &[] });
+        if !crate::native_banners::has_chatgpt(&self.managed_banners) {
+            self.st.notes.retain(|n| n.aumid != crate::native_banners::CHATGPT);
+            self.st.reconcile_previews();
+        }
     }
     fn notes(&mut self, e: notify::Event) {
         let denied = matches!(e, notify::Event::Denied);
@@ -1885,8 +1889,7 @@ impl App {
                 self.dirty |= topic::PILL;
             }
             notify::Event::All(mut v, new) => {
-                // От Codex показываем только проверенные поля моста в верхнем острове.
-                v.retain(|n| ![&n.app, &n.aumid].iter().any(|name| name.to_ascii_lowercase().contains("codex")));
+                v.retain(|n| crate::native_banners::visible(&n.app, &n.aumid, &self.managed_banners));
                 self.st.replace_windows_notes(v);
                 // Pictures of people go when their messages do.
                 let notes = &self.st.notes;
