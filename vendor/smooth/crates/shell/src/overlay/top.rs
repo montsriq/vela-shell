@@ -27,7 +27,7 @@ fn inset(bar: f32, adaptive: bool, busy: bool) -> f32 {
     if adaptive && busy { bar.max(40.0) } else { bar }
 }
 
-fn bounds(ctx: Ctx, size: (f32, f32), inset: f32) -> Rect {
+pub(crate) fn bounds(ctx: Ctx, size: (f32, f32), inset: f32) -> Rect {
     let y = inset + layout::MARGIN;
     let w = size.0.min((ctx.w - layout::MARGIN * 2.0).max(1.0));
     let h = size.1.min((ctx.h - y - layout::MARGIN).max(1.0));
@@ -59,7 +59,8 @@ impl Overlay {
             }
             return Ok(());
         }
-        let what = if !self.kept_off && !st.banners.is_empty() && st.top_card.is_none() && st.cfg.alerts.destination() == smooth_core::config::Destination::Island {
+        let chat = crate::dot::active();
+        let what = if !chat && !self.kept_off && !st.banners.is_empty() && st.top_card.is_none() && st.cfg.alerts.destination() == smooth_core::config::Destination::Island {
             What::Banners
         } else {
             What::Top(st.top_card)
@@ -70,7 +71,12 @@ impl Overlay {
             Edge::Bottom => 0.0,
         };
         let offset = inset(bar, st.cfg.general.top_adaptive, self.top_busy);
-        let r = bounds(self.ctx, views::size(st, &self.gfx.shared, self.ctx, &what), offset);
+        let r = if chat {
+            let anchor = self.top.as_ref().map_or(offset, |s| s.rect.y - layout::MARGIN);
+            bounds(self.ctx, crate::dot::SIZE, anchor)
+        } else {
+            bounds(self.ctx, views::size(st, &self.gfx.shared, self.ctx, &what), offset)
+        };
         if let Some(s) = &mut self.top {
             if s.what == what && s.rect == r && dirty & views::topics(&what) == 0 {
                 return Ok(());

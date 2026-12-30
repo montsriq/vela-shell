@@ -129,33 +129,73 @@ fn read(ui: &IUIAutomation, h: HWND, size: (u32, i32, i32)) -> Option<(IUIAutoma
 
 pub static ENABLED: AtomicBool = AtomicBool::new(false);
 
-pub fn receive(window: isize, post: Post<Message>) {
-    static BUSY: std::sync::Mutex<()> = std::sync::Mutex::new(());
+fn above(popup: Rect, monitor: isize, bars: &[(isize, Rect)]) -> Option<i32> {
+    bars.iter().filter(|(id, b)| *id == monitor && popup.x < b.right() && popup.right() > b.x
+        && popup.y < b.bottom() && popup.bottom() > b.y)
+        .map(|(_, b)| (b.y - popup.h).floor() as i32).min()
+}
+
+// Если OCR или UI Automation недоступны, исходное уведомление остаётся читаемым.
+fn clear_bar(h: HWND, bars: &[(isize, Rect)]) {
+    let mut r = RECT::default();
+    if bars.is_empty() || unsafe { GetWindowRect(h, &mut r) }.is_err() { return; }
+    let popup = rect(r.left as f32, r.top as f32, (r.right - r.left) as f32, (r.bottom - r.top) as f32);
+    let monitor = crate::util::monitor_at(popup.cx() as i32, popup.cy() as i32);
+    let Some(y) = above(popup, monitor, bars) else { return };
+    if crate::util::monitor_at(popup.cx() as i32, y) != monitor { return; }
+    unsafe {
+        let _ = SetWindowPos(h, None, r.left, y, 0, 0,
+            SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+    }
+}
+
+pub fn receive(window: isize, bars: Vec<(isize, Rect)>, post: Post<Message>) {
+    static BUSY: std::sync::Mutex<Vec<isize>> = std::sync::Mutex::new(Vec::new());
     if !ENABLED.load(Relaxed) { return; }
     crate::util::thread("max-popup", move || {
-        let h = hwnd(window);
-        let Some(size) = candidate(h) else { return };
-        // Одно окно Qt может несколько раз подряд сообщить о показе.
-        let Ok(_busy) = BUSY.try_lock() else { return };
-        let Ok(ui) = (unsafe { CoCreateInstance::<_, IUIAutomation>(&CUIAutomation, None, CLSCTX_INPROC_SERVER) }) else { return };
-        let start = Instant::now();
-        while start.elapsed() < Duration::from_millis(350) && ENABLED.load(Relaxed) && candidate(h) == Some(size) {
-            if let Some((button, message)) = read(&ui, h, size) {
-                if start.elapsed() > Duration::from_millis(750) || !ENABLED.load(Relaxed) { return; }
-                // Только штатный крестик уведомления, без закрытия окна приложения и воспроизведения звука.
-                if unsafe { button.Invoke() }.is_err() { return; }
-                for _ in 0..40 {
-                    if !unsafe { IsWindowVisible(h) }.as_bool() {
-                        post(message);
-                        return;
-                    }
-                    std::thread::sleep(Duration::from_millis(15));
-                }
-                return;
-            }
-            std::thread::sleep(Duration::from_millis(25));
+        {
+            let Ok(mut busy) = BUSY.lock() else { return };
+            if busy.contains(&window) { return; }
+            busy.push(window);
         }
+        process(hwnd(window), &bars, post);
+        if let Ok(mut busy) = BUSY.lock() { busy.retain(|w| *w != window); }
     });
+}
+
+fn process(h: HWND, bars: &[(isize, Rect)], post: Post<Message>) {
+    let Some(exe) = executable() else { return };
+    let pid = pid(h);
+    if !process_path(pid).is_some_and(|path| path.eq_ignore_ascii_case(&exe)) { return; }
+    let start = Instant::now();
+    // Qt иногда сообщает о показе до выставления окончательных размеров.
+    let size = loop {
+        if !ENABLED.load(Relaxed) || start.elapsed() > Duration::from_millis(250) { return; }
+        if let Some(size) = candidate(h) {
+            if size.0 != pid { return; }
+            break size;
+        }
+        std::thread::sleep(Duration::from_millis(25));
+    };
+    clear_bar(h, bars);
+    let Ok(ui) = (unsafe { CoCreateInstance::<_, IUIAutomation>(&CUIAutomation, None, CLSCTX_INPROC_SERVER) }) else { return };
+    while start.elapsed() < Duration::from_millis(650) && ENABLED.load(Relaxed) && candidate(h) == Some(size) {
+        if let Some((button, message)) = read(&ui, h, size) {
+            if start.elapsed() > Duration::from_millis(1000) || !ENABLED.load(Relaxed) { return; }
+            // Только штатный крестик уведомления, без закрытия приложения и повторного звука.
+            if unsafe { button.Invoke() }.is_err() { return; }
+            for _ in 0..40 {
+                if !unsafe { IsWindowVisible(h) }.as_bool() {
+                    post(message);
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(15));
+            }
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    if ENABLED.load(Relaxed) && candidate(h) == Some(size) { clear_bar(h, bars); }
 }
 
 #[cfg(test)]
@@ -218,6 +258,42 @@ mod tests {
         assert!(main_class("Qt6121QWindowIcon"));
         assert!(!main_class("Qt6121QWindowToolSaveBits"));
         assert!(!main_class("Qt6121TrayIconMessageWindowClass"));
+    }
+
+    #[test]
+    fn max_clears_only_the_tray_it_overlaps() {
+        let popup = rect(1608.0, 1002.0, 300.0, 66.0);
+        let tray = rect(1400.0, 1021.0, 343.0, 48.0);
+        assert_eq!(above(popup, 1, &[(1, tray)]), Some(955));
+        assert_eq!(above(popup, 2, &[(1, tray)]), None);
+        assert_eq!(above(popup, 1, &[]), None);
+        assert_eq!(above(popup, 1, &[(1, rect(900.0, 1021.0, 300.0, 48.0))]), None);
+        assert_eq!(above(rect(1608.0, 955.0, 300.0, 66.0), 1, &[(1, tray)]), None);
+        let left = rect(-468.0, 1420.0, 450.0, 99.0);
+        assert_eq!(above(left, 2, &[(2, rect(-600.0, 1440.0, 520.0, 72.0))]), Some(1341));
+    }
+
+    #[test]
+    #[ignore = "Требуется интерактивный рабочий стол Windows"]
+    fn native_popup_keeps_size_and_clears_the_bar() {
+        let screens = crate::util::monitors();
+        assert!(!screens.is_empty());
+        for m in screens {
+            let x = m.x + m.w - 312;
+            let y = m.y + m.h - 78;
+            unsafe {
+                let h = CreateWindowExW(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, w!("Static"), None,
+                    WS_POPUP, x, y, 300, 66, None, None, None, None).unwrap();
+                let bar = rect((x - 200) as f32, (y + 19) as f32, 344.0, 48.0);
+                clear_bar(h, &[(m.id, bar)]);
+                let mut r = RECT::default();
+                let result = GetWindowRect(h, &mut r);
+                DestroyWindow(h).unwrap();
+                result.unwrap();
+                assert_eq!((r.left, r.top, r.right - r.left, r.bottom - r.top), (x, y - 47, 300, 66));
+            }
+            eprintln!("MAX layout OK: {}x{} at {}", m.w, m.h, m.scale);
+        }
     }
 
     #[test]

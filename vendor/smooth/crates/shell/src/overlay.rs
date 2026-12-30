@@ -1,5 +1,5 @@
 //! One screen: its two windows, the islands and whatever is open above them.
-mod top;
+pub(crate) mod top;
 pub use top::top_monitor;
 pub(crate) use top::follow;
 

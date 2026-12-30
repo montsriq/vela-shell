@@ -84,9 +84,9 @@ pub fn installed() -> Release {
     Release {
         version,
         notes: vec![
-            Note::Item(tr("Open ChatGPT Dot from the expanded island.").into()),
-            Note::Item(tr("Sign in to your usual ChatGPT workspace.").into()),
-            Note::Item(tr("Hide the DOT button in island settings.").into()),
+            Note::Item(tr("DOT opens inside the island.").into()),
+            Note::Item(tr("MAX banners move clear of the bottom bar.").into()),
+            Note::Item(tr("Separate MAX windows are handled independently.").into()),
             Note::Item(tr("Reopen these notes any time in Settings → About.").into()),
         ],
         page: format!("https://github.com/{REPO}/releases/tag/v{version}"),
@@ -98,7 +98,7 @@ pub fn notice(seconds: u32) -> Toast {
     let note = smooth_platform::notify::Note {
         id: 0, app: smooth_core::APP.into(), aumid: String::new(),
         title: tr("Vela Shell {} installed").replace("{}", &Version::own().to_string()),
-        body: tr("ChatGPT Dot in the island").into(),
+        body: tr("DOT and MAX notifications").into(),
         at: util::now(), face: None, link: None,
     };
     Toast { note, until: Instant::now() + Duration::from_secs(seconds as u64), to: To::Update }

@@ -1,10 +1,9 @@
 //! У WebView2 свой STA и окно ввода. Прозрачный остров не перехватывает клавиатуру.
 use smooth_platform::util;
-use std::sync::atomic::{AtomicIsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
 use webview2_com::{Microsoft::Web::WebView2::Win32::*, *};
 use windows::core::{w, BOOL, HSTRING, Interface, PCWSTR, PWSTR};
 use windows::Win32::Foundation::*;
-use windows::Win32::Graphics::Dwm::*;
 use windows::Win32::System::{LibraryLoader::GetModuleHandleW, WinRT::*};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
@@ -13,39 +12,69 @@ static PANEL: AtomicIsize = AtomicIsize::new(0);
 
 pub fn active() -> bool { PANEL.load(Ordering::Acquire) != 0 }
 
+const HEADER: f32 = 48.0;
+pub const SIZE: (f32, f32) = (crate::views::island::DOT_WIDTH, 648.0);
+static CHANGED: AtomicBool = AtomicBool::new(false);
+static HOST: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+
+pub fn changed() -> bool { CHANGED.swap(false, Ordering::AcqRel) }
+
+fn refresh(owner: isize) {
+    CHANGED.store(true, Ordering::Release);
+    crate::win::nudge(owner);
+}
+
+pub fn header(ui: &mut crate::ui::Ui) {
+    use crate::{state::Act, ui::g};
+    use smooth_core::i18n::tr;
+    let mut row = ui.p.area().inset(crate::layout::MARGIN, 0.0).cut_top(HEADER);
+    ui.icon_button(row.cut_right(36.0).center(32.0, 32.0), g::CLOSE, tr("Close"), Act::Dot);
+    row.cut_left(12.0);
+    ui.text("DOT", row.cut_left(42.0), 14.0, 600, ui.c.text);
+    if let Ok(host) = HOST.lock() {
+        ui.text(&host, row, 13.0, 400, ui.c.dim);
+    }
+}
+
 fn bounds(x: i32, y: i32, w: i32, h: i32, scale: f32, island_y: f32) -> RECT {
-    let px = |n: f32| (n * scale).round() as i32;
-    let width = px(crate::views::island::DOT_WIDTH).min(w - 2 * px(crate::layout::MARGIN)) & !1;
-    let left = x + (w - width) / 2;
-    let top = y + px(island_y + 38.0 + crate::layout::MARGIN);
-    RECT { left, top, right: left + width, bottom: (top + px(648.0)).min(y + h - px(8.0)) }
+    let ctx = crate::ui::Ctx { apps: 0, monitor: 0, w: w as f32 / scale, h: h as f32 / scale };
+    let r = crate::surface::px(crate::overlay::top::bounds(ctx, SIZE, island_y - crate::layout::MARGIN), scale);
+    RECT { left: x + r.x as i32, top: y + r.y as i32, right: x + r.right() as i32, bottom: y + r.bottom() as i32 }
+}
+
+fn content(r: RECT, scale: f32) -> RECT {
+    let edge = (crate::layout::MARGIN * scale).round() as i32;
+    RECT { left: r.left + edge, top: r.top + (HEADER * scale).round() as i32,
+        right: r.right - edge, bottom: r.bottom - edge }
 }
 
 pub fn close() {
-    let id = PANEL.load(Ordering::Acquire);
-    if !matches!(id, 0 | -1) {
+    // Отмена до создания HWND не должна открыть чат после ухода в полноэкранный режим.
+    let Err(id) = PANEL.compare_exchange(-1, -2, Ordering::AcqRel, Ordering::Acquire) else { return };
+    if !matches!(id, 0 | -2) {
         unsafe { let _ = PostMessageW(Some(util::hwnd(id)), WM_CLOSE, WPARAM(0), LPARAM(0)); }
     }
 }
 
-pub fn open(m: &util::Monitor, scale: f32, island_y: f32) {
-    let r = bounds(m.x, m.y, m.w, m.h, scale, island_y);
-    if let Err(id) = PANEL.compare_exchange(0, -1, Ordering::AcqRel, Ordering::Acquire) {
-        if id != -1 { unsafe { let _ = SetForegroundWindow(util::hwnd(id)); } }
-        return;
-    }
+pub fn open(m: &util::Monitor, scale: f32, island_y: f32, owner: isize) {
+    let r = content(bounds(m.x, m.y, m.w, m.h, scale, island_y), scale);
+    if PANEL.compare_exchange(0, -1, Ordering::AcqRel, Ordering::Acquire).is_err() { return; }
+    if let Ok(mut host) = HOST.lock() { *host = "chatgpt.com".into(); }
+    refresh(owner);
     if std::thread::Builder::new().name("DOT".into()).spawn(move || {
         let result = unsafe {
             RoInitialize(RO_INIT_SINGLETHREADED).map_err(Error::from).and_then(|_| {
-                let result = run(r);
+                let result = run(r, scale, owner);
                 RoUninitialize();
                 result
             })
         };
         PANEL.store(0, Ordering::Release);
+        refresh(owner);
         if result.is_err() { failed(); }
     }).is_err() {
         PANEL.store(0, Ordering::Release);
+        refresh(owner);
         failed();
     }
 }
@@ -64,7 +93,7 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRE
     DefWindowProcW(h, msg, wp, lp)
 }
 
-unsafe fn run(r: RECT) -> Result<()> {
+unsafe fn run(r: RECT, scale: f32, owner: isize) -> Result<()> {
     let inst = GetModuleHandleW(None)?;
     let name = w!("Vela.Dot");
     let wc = WNDCLASSW { lpfnWndProc: Some(proc), hInstance: inst.into(), lpszClassName: name,
@@ -73,23 +102,26 @@ unsafe fn run(r: RECT) -> Result<()> {
         return Err(windows::core::Error::from_thread().into());
     }
     let h = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST, name, w!("DOT  ·  chatgpt.com"),
-        WS_POPUP | WS_CAPTION | WS_SYSMENU, r.left, r.top, r.right-r.left, r.bottom-r.top, None, None, Some(inst.into()), None)?;
-    PANEL.store(util::id(h), Ordering::Release);
-    let dark = BOOL::from(util::system_look().dark);
-    let _ = DwmSetWindowAttribute(h, DWMWA_USE_IMMERSIVE_DARK_MODE, (&dark as *const BOOL).cast(), size_of::<BOOL>() as u32);
-    let _ = DwmSetWindowAttribute(h, DWMWA_WINDOW_CORNER_PREFERENCE, (&DWMWCP_ROUND as *const DWM_WINDOW_CORNER_PREFERENCE).cast(), 4);
-    let result = chat(h);
+        WS_POPUP, r.left, r.top, r.right-r.left, r.bottom-r.top, Some(util::hwnd(owner)), None, Some(inst.into()), None)?;
+    if PANEL.compare_exchange(-1, util::id(h), Ordering::AcqRel, Ordering::Acquire).is_err() {
+        let _ = DestroyWindow(h);
+        return Ok(());
+    }
+    let radius = (16.0 * scale).round() as i32;
+    crate::win::region(util::id(h), &[(0, 0, r.right-r.left, r.bottom-r.top, radius)]);
+    let result = chat(h, owner);
     if IsWindow(Some(h)).as_bool() {
         let _ = DestroyWindow(h);
         result
     } else { Ok(()) }
 }
 
-unsafe fn chat(h: HWND) -> Result<()> {
+unsafe fn chat(h: HWND, owner: isize) -> Result<()> {
     let controller = create(h)?;
+    if !IsWindow(Some(h)).as_bool() { controller.Close()?; return Ok(()); }
     controller.cast::<ICoreWebView2Controller4>()?.SetAllowExternalDrop(false)?;
     let view = controller.CoreWebView2()?;
-    protect(&view, util::id(h))?;
+    protect(&view, util::id(h), owner)?;
     let mut r = RECT::default();
     GetClientRect(h, &mut r)?;
     controller.SetBounds(r)?;
@@ -143,7 +175,7 @@ fn create(window: HWND) -> webview2_com::Result<ICoreWebView2Controller> {
     Ok(controller)
 }
 
-unsafe fn protect(view: &ICoreWebView2, id: isize) -> windows::core::Result<()> {
+unsafe fn protect(view: &ICoreWebView2, id: isize, owner: isize) -> windows::core::Result<()> {
     let settings = view.Settings()?.cast::<ICoreWebView2Settings4>()?;
     settings.SetAreHostObjectsAllowed(false)?;
     settings.SetIsWebMessageEnabled(false)?;
@@ -156,6 +188,8 @@ unsafe fn protect(view: &ICoreWebView2, id: isize) -> windows::core::Result<()> 
             args.Uri(&mut uri)?;
             let url = take_pwstr(uri);
             if let Some(host) = origin(&url) {
+                if let Ok(mut label) = HOST.lock() { *label = host.into(); }
+                refresh(owner);
                 let _ = SetWindowTextW(util::hwnd(id), &HSTRING::from(format!("DOT  ·  {host}")));
             } else {
                 args.SetCancel(true)?;
@@ -205,7 +239,15 @@ mod tests {
         for scale in [1.0, 1.25, 1.5, 2.0] {
             let r = bounds(-1280, -100, 1280, 720, scale, crate::layout::MARGIN);
             assert!(r.left >= -1280 && r.right <= 0 && r.top > -100 && r.bottom < 620);
-            assert_eq!(r.left + r.right, -1280);
+            let edge = (crate::layout::MARGIN * scale).round() as i32;
+            assert_eq!(r.top, -100 + edge);
+            assert!((r.left + r.right + 1280).abs() <= 2);
+            let chat = content(r, scale);
+            assert_eq!(chat.left - r.left, edge);
+            assert_eq!(r.right - chat.right, edge);
+            assert_eq!(r.bottom - chat.bottom, edge);
+            assert_eq!(chat.top - r.top, (HEADER * scale).round() as i32);
+            assert!(chat.bottom > chat.top);
         }
     }
 }

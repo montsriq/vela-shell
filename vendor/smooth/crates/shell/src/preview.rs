@@ -287,10 +287,14 @@ pub fn run(bench: bool, light: bool, live: bool) -> Result<()> {
                 }
             }
             let t = Instant::now();
-            if dot && matches!(act, Act::Dot) {
+            if crate::dot::changed() { dirty |= views::topic::TOP; }
+            if dot && matches!(act, Act::Dot) && crate::dot::active() {
+                crate::dot::close();
+                act = Act::None;
+            } else if dot && matches!(act, Act::Dot) {
                 let mut pt = POINT::default();
                 if windows::Win32::Graphics::Gdi::ClientToScreen(h, &mut pt).as_bool() {
-                    crate::dot::open(&Monitor { x: pt.x, y: pt.y, ..monitor.clone() }, scale, crate::layout::MARGIN);
+                    crate::dot::open(&Monitor { x: pt.x, y: pt.y, ..monitor.clone() }, view.scale, crate::layout::MARGIN, util::id(h));
                     act = Act::Close;
                 }
             }

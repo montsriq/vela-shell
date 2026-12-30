@@ -97,6 +97,7 @@ fn compact_width(st: &State, measure: impl Fn(&str, f32, u16) -> f32) -> f32 {
 }
 
 pub fn draw(ui: &mut Ui, card: Option<Card>) {
+    if crate::dot::active() { return crate::dot::header(ui); }
     let Some(active) = card else { return compact(ui) };
     let mut a = ui.p.area().inset(18.0, 18.0);
     if matches!(extra(ui.st), Extra::Shelf | Extra::Drop) {

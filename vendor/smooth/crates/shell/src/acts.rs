@@ -194,9 +194,10 @@ impl App {
 
             Act::Card(card) => self.select_card(card),
             Act::Dot => {
+                if crate::dot::active() { crate::dot::close(); return; }
                 if let Some(s) = self.screens.iter().find(|s| s.top_here) {
                     if let Some(top) = s.surface(Slot::Top) {
-                        crate::dot::open(&s.m, s.scale, top.rect.y);
+                        crate::dot::open(&s.m, s.scale, top.rect.y, s.input);
                     }
                     self.collapse_top();
                 }

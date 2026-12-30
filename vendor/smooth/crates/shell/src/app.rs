@@ -422,6 +422,7 @@ impl App {
 
     /// Repaint what changed and find out when something happens next.
     fn settle(&mut self) -> Option<Instant> {
+        if crate::dot::changed() { self.dirty |= topic::TOP; }
         let sliding = self.panel() == Some(&What::Switcher) && self.st.cfg.general.carousel && !self.st.slide.settled(Instant::now());
         if self.dirty != 0 {
             if self.dirty & topic::TIMER != 0 && self.st.quiet()
@@ -1008,7 +1009,18 @@ impl App {
             Msg::Notes(e) => self.notes(e),
             Msg::Windows(wins::Change::MaxPopup(h)) => {
                 if wins::max_popup::ENABLED.load(Relaxed) {
-                    wins::max_popup::receive(h, self.link.post(Msg::MaxNote));
+                    let mut bars = Vec::new();
+                    if st.cfg.bar.edge == Edge::Bottom {
+                        for s in &self.screens {
+                            for (island, surface) in &s.bar {
+                                if !s.side.shows(*island) { continue; }
+                                let r = crate::surface::px(surface.rect, s.scale).offset(s.m.x as f32, s.m.y as f32);
+                                let gap = crate::layout::GAP * s.scale;
+                                bars.push((s.m.id, rect(r.x, r.y - gap, r.w, r.h + gap)));
+                            }
+                        }
+                    }
+                    wins::max_popup::receive(h, bars, self.link.post(Msg::MaxNote));
                 }
             }
             Msg::MaxNote(m) => {
